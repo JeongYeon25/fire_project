@@ -1,0 +1,22 @@
+# 이미지에 넣지 않을 것: 시크릿, DB·백업, 업로드 사진, 개인 문서, 캐시
+.git
+.gitignore
+.vscode/
+.venv/
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-journal
+db_backup_*
+*.zip
+media/
+sample_data/
+docs/
+docker_test/
+staticfiles/
+static/characters_v2/
+__pycache__/
+*.pyc
+CLAUDE.md
+README_dev.md

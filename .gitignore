@@ -21,3 +21,6 @@ static/characters_v2/
 CLAUDE.md
 README_dev.md
 docs/
+
+# 내 PC에서 docker compose 시험할 때 쓰는 DB 복사본
+docker_test/

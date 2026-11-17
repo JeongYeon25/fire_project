@@ -1,3 +1,8 @@
 Django==6.0.3
 pillow==12.1.1
 python-dotenv==1.2.2
+# 배포(Docker): gunicorn은 리눅스 컨테이너에서만 실행된다(윈도우 개발 서버는 runserver)
+gunicorn==27.0.1
+whitenoise==6.12.0
+# 시간대 데이터(Asia/Seoul). slim 이미지에 없을 수 있어 고정
+tzdata==2026.6

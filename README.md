@@ -46,6 +46,29 @@ python manage.py runserver
 
 센서는 `POST /api/readings`로 JSON을 보내고, 헤더 `X-API-Key`에 키를 넣습니다. 화분 하나에서 값 하나를 보낼 때는 화분 키와 `{"moisture": 42.5, "light": 12.3, "temp": 23.1, "humidity": 55}`를 보냅니다. 라즈베리파이 같은 기기가 여러 화분 값을 한 번에 보낼 때는 "내 기기" 화면에서 기기를 등록해 받은 기기 키와 `{"device_id": "...", "readings": [{"time": "...", "soil1": ..., "soil2": ..., "light": ..., "temp": ..., "hum": ..., "n_samples": 1}]}`를 보냅니다. 키가 맞지 않으면 401이고, 서버 확인은 `GET /health`입니다.
 
+## 배포 (AWS EC2, Docker)
+
+Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 4)과 10분마다 `check_sensors`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
+
+- **보안 그룹**: SSH(22)는 내 IP만, 웹(HTTP 80)은 전체(0.0.0.0/0) 허용.
+- **서버용 `.env`**(값에 따옴표를 쓰지 않음 — docker는 따옴표까지 값으로 읽음): `DJANGO_DEBUG=0`, 새 `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=서버IP`, `PUBLIC_BASE_URL=http://서버IP`, `WEB_PORT=80`, `UID=1000`, `GID=1000`(서버에서 `id -u`, `id -g`). 
+- http 기준이라 `DJANGO_SECURE_COOKIES`, `DJANGO_SSL_REDIRECT`, `DJANGO_HSTS_SECONDS`는 비워 둡니다(https로 바꾼 뒤에만 켬. http에서 켜면 로그인이 안 됨).
+- 정적 파일은 whitenoise가 냅니다(`collectstatic` 필요). 사진은 화분 주인만 보는 주소(`/photos/<번호>/file/`)로만 보입니다.
+- 라즈베리파이 전송 주소: `http://서버IP/api/readings`. 서버가 200을 주지 않으면 Pi가 같은 값을 계속 다시 보내므로 `DJANGO_ALLOWED_HOSTS`에 서버 IP가 꼭 있어야 합니다.
+
+서버에서(프로젝트 폴더):
+
+```bash
+docker compose build
+docker compose run --rm web python manage.py migrate
+docker compose run --rm web python manage.py collectstatic --noinput
+docker compose up -d
+curl -s http://서버IP/health    # {"status": "ok"}
+docker compose logs --tail 50 web scheduler
+```
+
+내 PC 시험은 `docker-compose.test.yml`(시험용 `.env.docker-test`와 `docker_test/db.sqlite3` 복사본만 사용, http://localhost:18000)로 합니다.
+
 ## 테스트
 
 ```powershell

@@ -2,6 +2,7 @@
 Django settings for config project.
 
 시크릿과 환경별 값은 프로젝트 루트의 .env에서 읽는다 (.env.example 참고).
+Docker에서는 docker-compose의 env_file로 환경변수를 넣고 DJANGO_NO_DOTENV=1로 .env 파일 읽기를 건너뛴다.
 """
 
 import os
@@ -11,7 +12,9 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-load_dotenv(BASE_DIR / ".env")
+# 컨테이너는 env_file로 받은 값만 쓴다(프로젝트 폴더를 마운트해도 그 안의 .env를 다시 읽지 않도록).
+if os.environ.get("DJANGO_NO_DOTENV", "").strip().lower() not in {"1", "true", "yes", "on"}:
+    load_dotenv(BASE_DIR / ".env")
 
 
 def env_bool(name, default=False):
@@ -40,6 +43,11 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").s
 # https 임시 링크(cloudflared)나 LAN 주소로 웹 화면의 로그인·저장 폼을 쓰려면 필요하다. 예: https://*.trycloudflare.com
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
+# https 보안 설정. 학교 서버는 http라 기본은 모두 꺼 둔다(http에서 켜면 로그인·저장이 깨진다). https로 바꾼 뒤에만 켠다.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", False)
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", False)
+SECURE_HSTS_SECONDS = env_int("DJANGO_HSTS_SECONDS", 0)  # 한 번 켜면 브라우저가 기억해서 되돌리기 어렵다
+
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -57,6 +65,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # DEBUG가 꺼져 있어도 정적 파일(static)을 gunicorn에서 바로 낸다
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -89,7 +98,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        # 비우면 프로젝트 폴더의 db.sqlite3. 컨테이너 시험 때 복사본을 쓰려면 경로를 준다(예: /usr/src/app/docker_test/db.sqlite3).
+        "NAME": os.environ.get("DJANGO_DB_PATH", "").strip() or BASE_DIR / "db.sqlite3",
+        # 센서 수신과 check_sensors가 동시에 쓸 때 "database is locked" 대신 잠깐 기다린다(초).
+        "OPTIONS": {"timeout": 20},
     }
 }
 
@@ -114,12 +126,28 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # collectstatic이 모으는 곳(whitenoise가 여기서 낸다)
+# 압축만 하고 파일 이름에 해시를 붙이지 않는다(빠진 파일이 있어도 화면 전체가 오류가 나지 않게).
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# 로그는 콘솔로(gunicorn·docker logs에서 보임). 메일 실패 등 경고 이상만.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "WARNING", "propagate": False}
+        for name in ("accounts", "plants", "diary", "alerts", "advisor")
+    },
+}
 
 
 # 하드웨어 센서 기기 (plants/devices.py)

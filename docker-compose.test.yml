@@ -1,0 +1,24 @@
+# 내 PC 시험용(단독 파일). 실제 .env·db.sqlite3는 쓰지 않는다.
+# - 환경변수: .env.docker-test 하나만(실제 .env는 컨테이너에 넣지 않음)
+# - DB: .env.docker-test의 DJANGO_DB_PATH=/usr/src/app/docker_test/db.sqlite3 (복사본)
+# 실행: docker compose -f docker-compose.test.yml up --build   → http://localhost:18000 (포트는 TEST_WEB_PORT로 바꿈)
+# ※ compose는 이 폴더의 .env를 포트·UID 같은 ${…} 치환에만 읽는다(컨테이너 환경변수로는 넣지 않음).
+name: fire-project-test
+services:
+  web:
+    build: .
+    image: fire-project
+    env_file: .env.docker-test
+    ports:
+      - "${TEST_WEB_PORT:-18000}:8000"
+    volumes:
+      - .:/usr/src/app
+  scheduler:
+    build: .
+    image: fire-project
+    env_file: .env.docker-test
+    volumes:
+      - .:/usr/src/app
+    command: ["sh", "-c", "while true; do python manage.py check_sensors; sleep 600; done"]
+    depends_on:
+      - web
