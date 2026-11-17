@@ -5,6 +5,8 @@
 - 센서 연결 점검: 마지막 측정이 기준 시간보다 오래됐으면 (수신 API에서 같은 주인의 다른 화분 + check_sensors 명령)
   기준은 plants.services.stale_after: 직접 보내는 화분 24시간, 기기 채널에 연결된 화분 1시간(settings)
 - 조도 값이 없는 날(기기 조도 확인 전)은 빛 부족을 판정하지 않는다.
+- 기기 채널 연결을 푼 화분(plants.services.is_released)과 값이 없는 화분은 센서 점검을 하지 않고, 열린 센서 점검 알림은 해결로 둔다.
+  채널을 바꾸거나 기기를 보관하면 release_unlinked_sensor_alerts로 바로 정리한다. 다시 연결하면 보통 기기 화분 기준(1시간)으로 돌아간다.
 
 같은 화분·같은 종류의 미해결 알림이 있으면 새로 만들지 않고, 정상으로 돌아오면 해결 시각을 기록한다.
 화분 주인이 그 종류의 알림을 꺼 두었으면 만들지 않는다.
@@ -95,12 +97,15 @@ def check_light(plant, reading):
 
 
 def check_sensor(plant, now=None):
-    """마지막 측정이 기준 시간보다 오래됐으면 알림, 아니면 해결. 측정값이 한 번도 없으면 아무것도 하지 않는다."""
-    from plants.services import stale_after
+    """마지막 측정이 기준 시간보다 오래됐으면 알림, 아니면 해결.
+    측정값이 없거나 기기 채널 연결을 푼 화분은 알림을 만들지 않고 열린 알림을 해결로 둔다."""
+    from plants.services import is_released, stale_after
 
     now = now or timezone.now()
     last = plant.readings.filter(measured_at__lte=now).aggregate(m=Max("measured_at"))["m"]
-    if last is None:
+    if last is None or is_released(plant):
+        # 값이 없거나(연결 전, 채널을 풀어 기기 값이 빠진 화분) 채널 연결을 푼 화분은 점검하지 않고, 열린 알림은 해결로 둔다.
+        resolve(plant, "sensor", now)
         return None
     gap = now - last
     if gap >= stale_after(plant):  # 화면의 '센서 연결 끊김'(plants.services OFFLINE)과 같은 기준
@@ -118,6 +123,24 @@ def process_reading(reading):
         check_sensor(plant, reading.measured_at),
     ]
     return [a for a in created if a is not None]
+
+
+def release_unlinked_sensor_alerts(owner, now=None):
+    """기기 채널 연결을 바꾼 뒤: 연결이 없는 화분 중 값이 없거나(다시 계산으로 기기 값이 빠짐) 연결을 푼 화분의
+    열린 센서 점검 알림을 해결로 표시한다(알림 기록은 지우지 않는다). 해결한 개수."""
+    from plants.models import DeviceChannel
+    from plants.services import is_released
+
+    now = now or timezone.now()
+    count = 0
+    open_alerts = AlertLog.objects.filter(plant__owner=owner, kind="sensor", resolved_at__isnull=True).select_related("plant")
+    for alert in open_alerts:
+        plant = alert.plant
+        if DeviceChannel.objects.filter(plant=plant).exists():
+            continue
+        if not plant.readings.exists() or is_released(plant):
+            count += resolve(plant, "sensor", now)
+    return count
 
 
 def check_owner_sensors(owner, now=None, exclude=None):

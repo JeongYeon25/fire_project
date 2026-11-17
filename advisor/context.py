@@ -128,6 +128,7 @@ def build_context(plant, now=None):
         },
         "status": {
             "state": status.state,
+            "released": status.released,
             "label": status.label,
             "message": status.message,
             "hp": status.hp,
@@ -180,7 +181,9 @@ def render_context(ctx):
         f"물 부족 {_yes_no(s['water_low'])} / 빛 부족 {_yes_no(s['light_low'])} / 빛 판정: {s['light']} / "
         f"연결 끊김 기준: 마지막 값이 {s['stale_hours']}시간보다 오래되면"
     )
-    if s["state"] == NODATA:
+    if s.get("released"):
+        lines.append("[주의] 이 화분은 센서 기기 채널 연결이 풀려 있어 지금 상태를 판정하지 않는다. 아래 값은 연결을 풀기 전 기록이라 지금 상태가 아니다.")
+    elif s["state"] == NODATA:
         lines.append("[주의] 이 화분은 아직 센서 값이 한 번도 오지 않았다. 이 화분의 측정값은 없다.")
     elif s["state"] == OFFLINE:
         lines.append("[주의] 센서 값이 끊겼다. 아래 값은 끊기기 전 기록이라 지금 상태가 아닐 수 있다.")

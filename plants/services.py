@@ -63,6 +63,22 @@ MAX_HP = 5
 LIGHT_WINDOW = timedelta(hours=24)
 
 
+RELEASED_MESSAGE = "센서 채널 연결이 풀려 있어요"
+RELEASED_TIPS = ["내 기기 화면에서 이 화분을 센서 채널에 다시 연결해 주세요"]
+
+
+def is_released(plant, latest=None):
+    """기기 채널 연결을 푼 화분: 지금 어느 채널에도 연결돼 있지 않은데 마지막 값이 기기에서 왔다(기기 보관 등으로 값이 남은 경우).
+    '센서 연결 전'으로 보고 물·빛 판정과 센서 점검 알림을 하지 않는다. 다시 연결하면 보통 기기 화분으로 돌아간다."""
+    from .models import DeviceChannel
+
+    if latest is None:
+        latest = plant.readings.order_by("-measured_at").only("device_reading").first()
+    if latest is None or latest.device_reading_id is None:
+        return False
+    return not DeviceChannel.objects.filter(plant=plant).exists()
+
+
 def stale_after(plant):
     """'센서 연결 끊김' 기준. 기기 채널에 연결된 화분(1분 간격)은 짧게, 직접 보내는 화분은 24시간."""
     from .models import DeviceChannel
@@ -83,8 +99,10 @@ class PlantStatus:
     tips: list = field(default_factory=list)
     # 조도 값이 없어서 빛을 판정하지 않았으면 False
     light_judged: bool = True
-    # 기본 한마디 대신 쓸 문구(연결 끊김 기준이 24시간이 아닌 기기 화분)
+    # 기본 한마디 대신 쓸 문구(연결 끊김 기준이 24시간이 아닌 기기 화분, 채널 연결을 푼 화분)
     message_override: str = ""
+    # 기기 채널 연결을 풀어서 '센서 연결 전'으로 보는 화분(값 기록은 남아 있음)
+    released: bool = False
 
     @property
     def label(self):
@@ -154,6 +172,9 @@ def plant_status(plant, now=None):
     latest = readings.order_by("-measured_at").first()
     if latest is None:
         return evaluate(plant.crop, None, None)  # 한 번도 연결된 적 없음
+    if is_released(plant, latest):
+        # 채널 연결을 풀었음 → 센서 연결 전으로 본다(예전 값으로 판정하지 않음).
+        return PlantStatus(state=NODATA, tips=list(RELEASED_TIPS), message_override=RELEASED_MESSAGE, released=True)
     limit = stale_after(plant)
     if latest.measured_at <= now - limit:
         # 연결된 적은 있지만 기준 시간 넘게 값이 없음 → 판정하지 않는다(센서 점검 알림과 같은 기준).

@@ -13,7 +13,13 @@
 
     <div>
       <p class="speech" style="margin-bottom:12px">“{{ status.message }}”</p>
-      {% if status.state == "nodata" %}
+      {% if status.released %}
+      <div class="connect-guide">
+        <h3>센서 채널에 다시 연결해 주세요</h3>
+        <p class="small">이 화분은 센서 기기 채널 연결이 풀려 있어서 상태를 판정하지 않고 센서 점검 알림도 보내지 않아요. 지금까지 받은 값은 그래프에 그대로 남아 있어요.</p>
+        <a class="btn btn--small" href="{% url 'plants:devices' %}">내 기기에서 연결하기</a>
+      </div>
+      {% elif status.state == "nodata" %}
       <div class="connect-guide">
         <h3>센서를 연결해 주세요</h3>
         <ol>

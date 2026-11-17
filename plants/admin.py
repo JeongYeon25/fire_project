@@ -2,6 +2,8 @@ from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
 
+from alerts.services import release_unlinked_sensor_alerts
+
 from .devices import ArchivedDeviceError, rebuild_device
 from .models import Crop, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, TodoCheck
 
@@ -78,6 +80,7 @@ class SensorDeviceAdmin(admin.ModelAdmin):
             except ArchivedDeviceError as exc:
                 self.message_user(request, str(exc), messages.WARNING)
                 return
+            release_unlinked_sensor_alerts(form.instance.owner)
             self.message_user(request, f"채널 연결이 바뀌어 화분 측정값을 다시 계산했어요({made}행).", messages.INFO)
 
 

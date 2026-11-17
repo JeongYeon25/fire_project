@@ -15,6 +15,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import app_view
+from alerts.services import release_unlinked_sensor_alerts
 
 from .devices import archive_device, rebuild_device
 from .forms import DeviceAddForm, DeviceChannelForm, first_error
@@ -142,6 +143,8 @@ def device_channels(request, pk):
     with transaction.atomic():
         changed = form.save()
         made = rebuild_device(device) if changed else None
+        if changed:
+            release_unlinked_sensor_alerts(device.owner)  # 연결을 푼 화분의 열린 센서 점검 알림 정리(기록은 남김)
     if changed:
         messages.success(request, f"채널 연결을 저장하고 이 기기에서 받은 값으로 화분 측정값을 다시 계산했어요({made:,}행).")
     else:
@@ -166,6 +169,7 @@ def device_key_reissue(request, pk):
 def device_archive(request, pk):
     device = get_my_device(request, pk)
     archive_device(device)
+    release_unlinked_sensor_alerts(device.owner)
     messages.success(
         request, f"{josa(device.title, '을', '를')} 보관했어요. 키는 더 이상 쓸 수 없고, 지금까지 받은 값은 그대로 남아 있어요."
     )
