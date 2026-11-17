@@ -10,6 +10,7 @@ urlpatterns = [
     path("plants/add/", views.plant_add, name="add"),
     path("plants/<int:pk>/panel/", views.plant_panel, name="panel"),
     path("plants/<int:pk>/edit/", views.plant_edit, name="edit"),
+    path("plants/<int:pk>/delete/", views.plant_delete, name="delete"),
     path("plants/<int:pk>/key/", views.plant_key, name="key"),
     path("plants/<int:pk>/key/reissue/", views.plant_key_reissue, name="key_reissue"),
     path("tasks/", task_views.tasks_page, name="tasks"),

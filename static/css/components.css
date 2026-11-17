@@ -746,3 +746,16 @@ input[type="datetime-local"].input { min-height: 40px; }
 .email-setting__title { font-size: 15px; margin: 16px 0 8px; }
 .email-setting .field input { width: 100%; }
 .email-setting__test { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
+
+/* ── 화분 삭제(상세 팝업 맨 아래) ── */
+.danger-zone { padding: 10px 12px; border: 2px dashed #c62f4f; border-radius: 8px; background: var(--paper); }
+.danger-zone > summary { cursor: pointer; font-weight: 700; color: #c62f4f; }
+.danger-zone[open] > summary { margin-bottom: 8px; }
+.danger-zone__counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 2px 12px; margin: 8px 0 10px; padding-left: 18px; }
+.danger-text { color: #c62f4f; }
+.btn--danger { background: linear-gradient(#f59aae 0 50%, #d6455f 50% 100%); text-shadow: 1px 1px 0 rgba(90, 20, 35, 0.6); }
+
+@media (prefers-color-scheme: dark) {
+  .danger-zone { border-color: #ff9db0; }
+  .danger-zone > summary, .danger-text { color: #ff9db0; }
+}

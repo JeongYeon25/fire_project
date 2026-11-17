@@ -18,6 +18,7 @@ from .forms import PlantAddForm, PlantEditForm, TaskForm, first_error
 from .metrics import METRICS, gauges
 from .models import PLANT_NAME_MAX, Plant, PlantPhoto, SensorReading, TodoCheck, next_slot, selectable_crops
 from .photos import MAX_UPLOAD_BYTES, PhotoUploadForm, now_input_value
+from .removal import delete_plant, linked_channels, plant_delete_counts
 from .services import NODATA, OFFLINE, latest_reading, plant_status
 from .text import josa, josa_ro
 
@@ -139,8 +140,21 @@ def plant_panel(request, pk):
         "name_max": PLANT_NAME_MAX,
         "compare_slots": "A" if plant.slot == "A" else f"A,{plant.slot}",
         "compare_plant": my_plants(request.user).filter(slot="A").exclude(pk=plant.pk).first(),
+        "delete_counts": plant_delete_counts(plant),
+        "delete_channels": linked_channels(plant),
     }
     return render(request, "plants/_plant_panel.html", context)
+
+
+@app_view
+@require_POST
+def plant_delete(request, pk):
+    """화분 완전 삭제(주인만). 센서 값·일기·알림·사진·할 일·상담 대화를 함께 지운다. 기기 원시값은 남긴다."""
+    plant = get_object_or_404(Plant, pk=pk, owner=request.user)
+    title = plant.title
+    delete_plant(plant)
+    messages.success(request, f"{josa(title, '과', '와')} 기록을 모두 지웠어요.")
+    return redirect("plants:home")
 
 
 @app_view
