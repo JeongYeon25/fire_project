@@ -122,3 +122,28 @@ class PhotoUploadTests(TestCase):
         self.assertEqual(self.client.post(f"/photos/{photo.pk}/delete/").status_code, 404)
         self.assertTrue(PlantPhoto.objects.filter(pk=photo.pk).exists())
         self.assertEqual(self.client.get(f"/photos/{photo.pk}/delete/").status_code, 405)
+
+    # 사진 파일은 공개 media 주소가 아니라 화분 주인만 보는 주소로
+    def test_photo_file_only_for_owner(self):
+        self.upload(image_file(size=(640, 480)))
+        photo = PlantPhoto.objects.get()
+        url = f"/photos/{photo.pk}/file/"
+        self.assertContains(self.client.get("/photos/"), f'src="{url}"')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "image/jpeg")
+        self.assertIn("private", res["Cache-Control"])
+        with Image.open(io.BytesIO(b"".join(res.streaming_content))) as img:
+            self.assertEqual(img.size, (640, 480))
+        self.assertEqual(self.client.get(f"/media/{photo.image.name}").status_code, 404)  # 공개 주소 없음
+
+        friend = User.objects.create_user("친구", password="plant-pass-77")
+        Profile.objects.create(user=friend, crop=Crop.objects.first(), onboarding_step=Profile.STEP_DONE, intro_seen_at=timezone.now())
+        self.client.force_login(friend)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)  # 로그인 화면으로
+
+    def test_photo_file_missing_404(self):
+        photo = PlantPhoto.objects.create(plant=self.plant, image="photos/missing.jpg")
+        self.assertEqual(self.client.get(f"/photos/{photo.pk}/file/").status_code, 404)

@@ -29,6 +29,7 @@ urlpatterns = [
     path("photos/", views.photos, name="photos"),
     path("photos/upload/", views.photo_upload, name="photo_upload"),
     path("photos/<int:pk>/panel/", views.photo_panel, name="photo_panel"),
+    path("photos/<int:pk>/file/", views.photo_file, name="photo_file"),
     path("photos/<int:pk>/delete/", views.photo_delete, name="photo_delete"),
     path("api/graph/", api.graph_data, name="graph_data"),
     # 라즈베리파이는 슬래시 없이 보낸다. POST는 APPEND_SLASH 리다이렉트를 거치면 본문이 사라지므로 둘 다 직접 받는다.

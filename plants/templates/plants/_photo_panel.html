@@ -1,6 +1,6 @@
 {% load plant_ui %}
 <div class="panel" style="--title: var(--t-purple)">
-  <img class="photo-big" src="{{ photo.image.url }}" alt="{{ photo.plant.title }} {{ photo.day_number }}일차 사진">
+  <img class="photo-big" src="{% url 'plants:photo_file' photo.pk %}" alt="{{ photo.plant.title }} {{ photo.day_number }}일차 사진">
 
   <div class="sensor-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px">
     <div class="sensor-tile">

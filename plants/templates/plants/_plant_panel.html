@@ -82,7 +82,7 @@
     <h3>최근 사진</h3>
     {% if photos %}
     <div class="thumb-row">
-      {% for photo in photos %}<img src="{{ photo.image.url }}" alt="{{ plant.title }} {{ photo.day_number }}일차 사진" loading="lazy">{% endfor %}
+      {% for photo in photos %}<img src="{% url 'plants:photo_file' photo.pk %}" alt="{{ plant.title }} {{ photo.day_number }}일차 사진" loading="lazy">{% endfor %}
     </div>
     {% else %}
     <div class="empty-cta empty-cta--inline">

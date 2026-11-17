@@ -1,4 +1,7 @@
+import mimetypes
+
 from django.contrib import messages
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -260,6 +263,21 @@ def photo_delete(request, pk):
     photo.delete()
     messages.success(request, "사진을 지웠어요.")
     return redirect(reverse("plants:photos") + f"?plant={slot}")
+
+
+@app_view
+def photo_file(request, pk):
+    """사진 파일. 화분 주인만 볼 수 있다(media 폴더를 공개로 내보내지 않는다). 다른 사람·없는 파일은 404."""
+    photo = get_object_or_404(PlantPhoto.objects.select_related("plant"), pk=pk, plant__owner=request.user)
+    try:
+        handle = photo.image.open("rb")
+    except (FileNotFoundError, ValueError):
+        raise Http404("사진 파일이 없어요.") from None
+    content_type = mimetypes.guess_type(photo.image.name)[0] or "application/octet-stream"
+    response = FileResponse(handle, content_type=content_type)
+    response["Cache-Control"] = "private, max-age=3600"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @app_view
