@@ -113,7 +113,8 @@ class GroupRemovalMigrationTests(SimpleTestCase):
         columns = {
             "plants_sensorreading": "id, measured_at, moisture, light, temp, humidity, plant_id",
             "plants_plantphoto": "*",
-            "alerts_alertlog": "*",
+            # alerts 0003(AlterField)에서 SQLite가 표를 다시 만들어 열 순서가 바뀌므로 열을 적어 둔다. 예전 channel(telegram)은 그대로.
+            "alerts_alertlog": "id, kind, message, channel, sent_at, is_demo, plant_id, resolved_at",
         }
         before = {t: self.query(f"SELECT {c} FROM {t} ORDER BY id") for t, c in columns.items()}
         self.migrate_all()

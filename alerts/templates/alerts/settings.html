@@ -3,7 +3,8 @@
 {% block title %}알림·설정 · 반려식물 관리 서비스{% endblock %}
 {% block content %}
 <h1 class="page-title">알림·설정</h1>
-<p class="page-desc">챗봇이 보낸 알림을 다시 보고, 알림 받는 방법을 정해요.</p>
+<p class="page-desc">보낸 알림을 다시 보고, 알림 받는 방법을 정해요.</p>
+{% if not has_email %}{% include "partials/email_prompt.html" %}{% endif %}
 
 <div class="grid home-grid">
   <section class="win win--pink span-2" aria-labelledby="log-title">
@@ -36,13 +37,26 @@
       {% endfor %}
     </ul>
 
-    <h3 style="font-size:15px;margin:16px 0 8px">알림 받을 곳</h3>
-    <div class="choice-row" role="radiogroup" aria-label="알림 받을 곳">
-      {% for value, label in channels %}
-      <label><input type="radio" name="channel" value="{{ value }}" data-field="channel" {% if setting.channel == value %}checked{% endif %}><span class="chip">{{ label }}</span></label>
-      {% endfor %}
-    </div>
     <p class="save-note" data-save-note role="status"></p>
+
+    <h3 id="email-title" class="email-setting__title">알림 받을 이메일</h3>
+    <form method="post" action="{% url 'alerts:save_email' %}" class="email-setting" novalidate>
+      {% csrf_token %}
+      <div class="field">
+        <label for="{{ email_form.email.id_for_label }}" class="sr-only">{{ email_form.email.label }}</label>
+        {{ email_form.email }}
+        <span class="help">켜 둔 알림을 이 주소로 보내요. 이메일은 알림에만 사용해요.</span>
+        {{ email_form.email.errors }}
+      </div>
+      <div class="form-actions"><button class="btn btn--small" type="submit">이메일 저장</button></div>
+    </form>
+    {% if has_email %}
+    <form method="post" action="{% url 'alerts:test_email' %}" class="email-setting__test">
+      {% csrf_token %}
+      <button class="btn btn--small btn--ghost" type="submit">테스트 메일 보내기</button>
+      <span class="help">주소가 맞는지 확인할 때 써요(1분에 한 번, 하루 5통까지).</span>
+    </form>
+    {% endif %}
   </section>
 
   <section class="win win--blue" aria-labelledby="me-title">

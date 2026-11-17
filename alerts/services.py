@@ -8,7 +8,7 @@
 
 같은 화분·같은 종류의 미해결 알림이 있으면 새로 만들지 않고, 정상으로 돌아오면 해결 시각을 기록한다.
 화분 주인이 그 종류의 알림을 꺼 두었으면 만들지 않는다.
-텔레그램 발송은 2단계에서 여기서 만든 AlertLog를 보고 주인에게 보낸다.
+메일 발송은 alerts/emails.py: 부르는 쪽(센서 수신 API, check_sensors)이 저장을 마친 뒤 새로 만든 AlertLog를 넘긴다.
 """
 
 from django.db.models import Max

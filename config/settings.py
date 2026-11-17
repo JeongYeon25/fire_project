@@ -180,5 +180,27 @@ CHAT_QUESTION_MAX = 200  # 질문 글자 수
 CHAT_HISTORY_SHOWN = 10  # 화면에 보여 줄 최근 대화 수
 CHAT_HISTORY_PAIRS = 2  # 이어지는 질문을 위해 함께 보내는 직전 대화(질문+답) 쌍
 
+# 알림 메일 (alerts/emails.py). EMAIL_HOST가 비어 있으면 실제로 보내지 않고 터미널에 출력한다.
+# 비밀번호는 코드에 쓰지 않는다. 587(STARTTLS)이면 EMAIL_USE_TLS=1, 465(SSL)이면 EMAIL_USE_SSL=1 (둘 중 하나만).
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise RuntimeError(".env의 EMAIL_USE_TLS와 EMAIL_USE_SSL은 둘 중 하나만 켜 주세요.")
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_TIMEOUT = 5  # 초. 메일 서버가 느려도 오래 붙잡지 않는다.
+# 보내는 사람 표시: "심어스 <주소>". 비어 있으면 EMAIL_HOST_USER, 그것도 없으면 개발용 주소.
+_from_address = os.environ.get("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "noreply@localhost"
+DEFAULT_FROM_EMAIL = _from_address if "<" in _from_address else f"심어스 <{_from_address}>"
+# 알림 메일을 백그라운드 스레드로 보낼지(센서 수신 API 응답을 늦추지 않으려고). 테스트에서는 끄고 바로 보낸다.
+ALERT_EMAIL_ASYNC = True
+TEST_EMAIL_MIN_INTERVAL_SECONDS = 60  # 테스트 메일: 1분에 한 번
+TEST_EMAIL_DAILY_LIMIT = 5  # 테스트 메일: 하루(서울 날짜) 5통
+
 # 테스트 중에는 실제 LLM·네트워크 호출을 막는다(.env에 키가 있어도). config/test_runner.py
 TEST_RUNNER = "config.test_runner.NoNetworkTestRunner"

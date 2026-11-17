@@ -47,10 +47,11 @@ class OnboardingFlowTests(TestCase):
     fixtures = ["crops"]
 
     def test_signup_crop_name_creates_plant_a(self):
-        res = self.client.post("/start/signup/", {"nickname": "새싹", "password": "plant-pass-77"})
+        res = self.client.post("/start/signup/", {"nickname": "새싹", "password": "plant-pass-77", "email": "sprout@example.com"})
         self.assertRedirects(res, "/start/")
         user = User.objects.get(username="새싹")
-        self.assertTrue(UserSetting.objects.filter(user=user, notify_summary=True, channel="telegram").exists())
+        self.assertTrue(UserSetting.objects.filter(user=user, notify_summary=True, channel="email").exists())
+        self.assertEqual(user.email, "sprout@example.com")
 
         # 온보딩 전에는 앱 화면에 못 들어간다.
         self.assertRedirects(self.client.get("/home/"), "/start/")
@@ -73,13 +74,13 @@ class OnboardingFlowTests(TestCase):
 
     def test_signup_ignores_old_group_fields(self):
         res = self.client.post(
-            "/start/signup/", {"nickname": "새싹", "password": "plant-pass-77", "invite_code": "ABCDEF", "group_name": "우리 반"}
+            "/start/signup/", {"nickname": "새싹", "password": "plant-pass-77", "email": "sprout@example.com", "invite_code": "ABCDEF", "group_name": "우리 반"}
         )
         self.assertRedirects(res, "/start/")
         self.assertFalse(Profile.objects.get(user__username="새싹").onboarded)
 
     def test_name_step_validation(self):
-        self.client.post("/start/signup/", {"nickname": "새싹", "password": "plant-pass-77"})
+        self.client.post("/start/signup/", {"nickname": "새싹", "password": "plant-pass-77", "email": "sprout@example.com"})
         self.client.post("/start/crop/", {"crop": Crop.objects.get(slug="tomato").pk})
         res = self.client.post("/start/name/", {"name": "   "})
         self.assertContains(res, "이름을 지어 주세요.")
@@ -90,7 +91,7 @@ class OnboardingFlowTests(TestCase):
         self.assertEqual(Plant.objects.get().name, "가" * 12)
 
     def test_name_step_needs_crop_first(self):
-        self.client.post("/start/signup/", {"nickname": "새싹", "password": "plant-pass-77"})
+        self.client.post("/start/signup/", {"nickname": "새싹", "password": "plant-pass-77", "email": "sprout@example.com"})
         self.client.post("/start/name/", {"name": "토토"})
         self.assertFalse(Plant.objects.exists())
         self.assertContains(self.client.get("/start/"), "2단계 · 작물 선택")
@@ -251,7 +252,9 @@ class DemoScreensTests(TestCase):
         res = self.client.post("/api/settings/", data=json.dumps({"field": "notify_light", "value": False}), content_type="application/json")
         self.assertEqual(res.status_code, 200)
         self.assertFalse(UserSetting.objects.get(user=self.user).notify_light)
-        res = self.client.post("/api/settings/", data=json.dumps({"field": "channel", "value": "email"}), content_type="application/json")
+        # 알림 받을 곳은 이메일 하나라 바꿀 수 없다
+        res = self.client.post("/api/settings/", data=json.dumps({"field": "channel", "value": "telegram"}), content_type="application/json")
+        self.assertEqual(res.status_code, 400)
         self.assertEqual(UserSetting.objects.get(user=self.user).channel, "email")
         res = self.client.post("/api/settings/", data=json.dumps({"field": "user", "value": 1}), content_type="application/json")
         self.assertEqual(res.status_code, 400)

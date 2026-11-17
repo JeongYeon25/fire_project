@@ -1,0 +1,15 @@
+{# 알림 받을 이메일이 없을 때 안내. later=True면 "나중에"(이 세션 동안 홈에서 숨김) 버튼을 함께 보여 준다. #}
+{% load plant_ui %}
+<div class="email-prompt" role="note">
+  <span class="email-prompt__icon">{% pixel "envelope" 24 "" %}</span>
+  <p class="email-prompt__text">알림을 받으려면 이메일을 입력해 주세요.</p>
+  <div class="email-prompt__actions">
+    <a class="btn btn--small" href="{% url 'alerts:settings' %}#email-title">이메일 입력하기</a>
+    {% if later %}
+    <form method="post" action="{% url 'alerts:email_prompt_later' %}">
+      {% csrf_token %}
+      <button class="btn btn--small btn--ghost" type="submit">나중에</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

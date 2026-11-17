@@ -12,6 +12,13 @@ class SignupForm(forms.Form):
         label="비밀번호", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         help_text="8자 이상, 숫자만으로는 만들 수 없어요.",
     )
+    # 알림 받는 주소. 로그인에는 쓰지 않고, 중복도 검사하지 않는다(이미 가입된 주소인지 알려 주지 않으려고).
+    email = forms.EmailField(
+        label="알림 받을 이메일", max_length=254, widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+        help_text="물이 부족하거나 센서 연결이 끊기면 이 주소로 알려 드려요. 이메일은 알림에만 사용해요.",
+        error_messages={"required": "알림 받을 이메일을 입력해 주세요.", "invalid": "이메일 형식을 확인해 주세요."},
+    )
+
     def clean_nickname(self):
         nickname = self.cleaned_data["nickname"].strip()
         if not nickname:
@@ -29,6 +36,15 @@ class SignupForm(forms.Form):
             except forms.ValidationError as e:
                 self.add_error("password", e)
         return data
+
+
+class EmailForm(forms.Form):
+    """알림 설정 화면에서 알림 받을 이메일 입력·수정."""
+
+    email = forms.EmailField(
+        label="알림 받을 이메일", max_length=254, widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+        error_messages={"required": "알림 받을 이메일을 입력해 주세요.", "invalid": "이메일 형식을 확인해 주세요."},
+    )
 
 
 class LoginForm(forms.Form):

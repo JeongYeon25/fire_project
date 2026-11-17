@@ -362,7 +362,7 @@ class Task(models.Model):
     due_time = models.TimeField("시각", null=True, blank=True)
     notify = models.BooleanField("알림 받기", default=True)
     done_at = models.DateTimeField("완료한 시각", null=True, blank=True)
-    # 챗봇이 이 할 일을 보낸 시각. 비어 있을 때만 보낸다(중복 방지). 날짜·시각을 바꾸면 다시 비운다.
+    # 알림으로 이 할 일을 보낸 시각. 비어 있을 때만 보낸다(중복 방지). 날짜·시각을 바꾸면 다시 비운다.
     notified_at = models.DateTimeField("알림 보낸 시각", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

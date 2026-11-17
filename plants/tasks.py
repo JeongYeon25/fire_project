@@ -1,9 +1,9 @@
-"""할 일(Task) 날짜 계산과 챗봇용 조회. 날짜는 모두 서울(settings.TIME_ZONE) 기준이다.
+"""할 일(Task) 날짜 계산과 알림용 조회. 날짜는 모두 서울(settings.TIME_ZONE) 기준이다.
 
 - 오늘 = timezone.localdate(now). 예: UTC 10-19 15:30 = 서울 10-20 00:30 → 오늘은 20일.
 - 지난 할 일 = 날짜가 오늘보다 앞이고 아직 체크하지 않은 것.
 - 예정 = 날짜가 오늘보다 뒤이고 아직 체크하지 않은 것.
-- 챗봇(2단계)은 tasks_due_for_notification()으로 오늘 알림 켠 할 일을 시각 순으로 받아 보내고,
+- 할 일 알림(아직 없음)은 tasks_due_for_notification()으로 오늘 알림 켠 할 일을 시각 순으로 받아 보내고,
   mark_notified()로 표시해 같은 할 일을 두 번 보내지 않는다. 시각이 비어 있으면 아침 9시로 친다.
 """
 
@@ -55,7 +55,7 @@ def group_upcoming_by_date(tasks):
 
 
 def tasks_due_for_notification(now=None, owner=None):
-    """챗봇용: 오늘 날짜, 알림 켬, 미완료, 아직 안 보낸 할 일을 알림 시각 순으로.
+    """알림용: 오늘 날짜, 알림 켬, 미완료, 아직 안 보낸 할 일을 알림 시각 순으로.
 
     now까지 시각이 된 것만 고르려면 [t for t in ... if t.notify_at() <= now]처럼 거르면 된다.
     """

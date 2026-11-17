@@ -11,6 +11,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.decorators import app_view
+from alerts.emails import send_alert_emails
 from alerts.services import check_owner_sensors, process_reading
 
 from .devices import lux_since, run_alerts, save_rows
@@ -182,6 +183,7 @@ def receive_reading(request):
     reading = SensorReading.objects.create(plant=plant, **values)
     created = process_reading(reading)
     created += check_owner_sensors(plant.owner, now=reading.measured_at, exclude=plant)
+    send_alert_emails(created)  # 저장이 끝난 뒤. 백그라운드로 보내고 실패해도 예외를 내보내지 않는다
     status = plant_status(plant)
     return JsonResponse(
         {
@@ -217,7 +219,8 @@ def receive_device_rows(data, key_device):
 
     device = key_device
     result = save_rows(device, list(enumerate(rows)))
-    run_alerts(result)
+    created = run_alerts(result)
+    send_alert_emails(created)  # 저장이 끝난 뒤. 메일이 늦거나 실패해도 응답은 그대로 200
     skipped = sorted(result.errors + result.duplicate_rows, key=lambda item: item[0])
     return JsonResponse({"saved": result.saved, "skipped": [{"index": i, "reason": reason} for i, reason in skipped]})
 

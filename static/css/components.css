@@ -723,3 +723,26 @@ input[type="datetime-local"].input { min-height: 40px; }
 @media (prefers-color-scheme: dark) {
   .chip--danger, .tag--late { color: #ff9db0; }
 }
+
+/* ── 알림 받을 이메일 안내(홈·알림 설정 상단) ── */
+.email-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: var(--soft-yellow);
+  border: 2px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+.email-prompt__icon { display: inline-flex; }
+.email-prompt__text { flex: 1 1 200px; margin: 0; font-weight: 700; }
+.email-prompt__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.email-prompt__actions form { margin: 0; }
+
+/* 알림 설정: 이메일 입력·테스트 메일 */
+.email-setting__title { font-size: 15px; margin: 16px 0 8px; }
+.email-setting .field input { width: 100%; }
+.email-setting__test { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }

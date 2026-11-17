@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from alerts.emails import send_alert_emails
 from alerts.services import check_sensor
 from plants.models import Plant
 
@@ -16,6 +17,8 @@ class Command(BaseCommand):
             alert = check_sensor(plant, now)
             if alert is not None:
                 created.append(alert)
+        # 명령이 곧 끝나므로 백그라운드 스레드 대신 바로 보낸다(실패해도 예외 없음, 로그만)
+        send_alert_emails(created, background=False)
         for alert in created:
             self.stdout.write(f"  {alert.plant}: {alert.message}")
         self.stdout.write(self.style.SUCCESS(f"화분 {plants.count()}개 확인, 센서 점검 알림 {len(created)}개 만듦"))

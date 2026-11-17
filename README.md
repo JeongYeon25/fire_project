@@ -1,7 +1,7 @@
 # 반려식물 관리 서비스
 
 식물을 자꾸 죽이는 초보자를 위한 개인 반려식물 관리 웹 서비스입니다.
-화분 센서(토양수분·조도·온도·습도) 값으로 식물 상태를 판정하고, 물이나 빛이 부족하면 먼저 알려 줍니다.
+화분 센서(토양수분·조도·온도·습도) 값으로 식물 상태를 판정하고, 물이나 빛이 부족하면 이메일로 먼저 알려 줍니다.
 웹에서 센서 그래프, 사진첩, 다이어리, 할 일, 식물 상담소(AI 답변)를 쓸 수 있습니다.
 
 Django 6.0 · SQLite · Django 템플릿 + 순수 JavaScript · Python 3.14
@@ -27,6 +27,7 @@ python manage.py runserver
 
 브라우저에서 http://127.0.0.1:8000 을 열고 회원가입 → 작물 선택 → 이름 짓기 순서로 시작합니다.
 식물 상담소를 쓰려면 `.env`에 `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`을 채웁니다(비어 있으면 상담소는 꺼진 상태로 표시).
+알림 메일은 `.env`의 `EMAIL_HOST`가 비어 있으면 서버 터미널에 출력만 하고, 메일 서버 정보(`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` 또는 `EMAIL_USE_SSL`, `DEFAULT_FROM_EMAIL`)를 채우면 실제로 보냅니다.
 
 ## 폴더
 
@@ -35,7 +36,7 @@ python manage.py runserver
 | `config/` | 설정, 주소 연결, 테스트 실행기(테스트 중 외부 네트워크 차단) |
 | `accounts/` | 회원가입·로그인·온보딩·사용 안내, 프로필 |
 | `plants/` | 작물·화분·센서값·사진·할 일, 상태 판정, 그래프, 센서 수신 API, 센서 기기 관리, 관리 명령(`management/commands`), 작물 초기 데이터(`fixtures/crops.json`) |
-| `alerts/` | 알림 기록과 알림 설정, 센서 점검 |
+| `alerts/` | 알림 기록과 알림 설정, 알림 메일, 센서 점검 |
 | `diary/` | 개인 다이어리 |
 | `advisor/` | 식물 상담소(화분 데이터를 요약해 AI에게 질문, 대화 기록·하루 한도) |
 | `templates/` | 공통 화면 틀 |

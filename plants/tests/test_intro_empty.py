@@ -20,7 +20,7 @@ APP_PAGES = ["/home/", "/plants/", "/graph/", "/photos/", "/diary/", "/alerts/",
 
 def signup_new_user(client, name="새싹"):
     """실제 흐름대로 가입 → 작물 → 이름까지. 센서값 0건인 A 화분이 생긴다."""
-    client.post("/start/signup/", {"nickname": name, "password": "plant-pass-77"})
+    client.post("/start/signup/", {"nickname": name, "password": "plant-pass-77", "email": "sprout@example.com"})
     client.post("/start/crop/", {"crop": Crop.objects.get(slug="basil").pk})
     client.post("/start/name/", {"name": "바질이"})
     return User.objects.get(username=name)
@@ -38,7 +38,7 @@ class IntroTests(TestCase):
         for title in ("식물이 먼저 말해 줘요", "센서를 연결해 주세요", "필요할 때 알려 드려요", "사진과 다이어리로 남겨요"):
             self.assertContains(page, title)
         self.assertContains(page, "물 부족, 빛 부족, 센서 연결 끊김이 생기면")
-        self.assertNotContains(page, "할 일")  # 할 일 알림 문구는 챗봇 단계에서
+        self.assertNotContains(page, "할 일")  # 할 일 알림 문구는 할 일 알림을 만들 때
         self.assertNotContains(page, "캐릭터")
         self.assertContains(page, "건너뛰기")
 

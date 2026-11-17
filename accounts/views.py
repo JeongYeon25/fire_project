@@ -81,7 +81,7 @@ def signup(request):
         return onboarding(request, signup_form=form, tab="signup")
     data = form.cleaned_data
     with transaction.atomic():
-        user = User.objects.create_user(username=data["nickname"], password=data["password"])
+        user = User.objects.create_user(username=data["nickname"], email=data["email"], password=data["password"])
         Profile.objects.create(user=user)
         UserSetting.objects.create(user=user)
     login(request, user)

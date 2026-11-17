@@ -84,7 +84,7 @@ class TaskDateTests(TestCase):
 
 
 class TaskNotificationTests(TestCase):
-    """챗봇용 조회(챗봇은 아직 없음)."""
+    """알림용 조회(할 일 알림은 아직 없음)."""
 
     fixtures = ["crops"]
 

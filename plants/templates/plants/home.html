@@ -8,6 +8,7 @@
     <p class="page-desc">오늘 화분 상태와 할 일을 한눈에 봐요.</p>
   </div>
 </div>
+{% if not request.user.email and not request.session.email_prompt_later %}{% include "partials/email_prompt.html" with later=True %}{% endif %}
 
 <div class="grid home-grid">
   <section class="win win--orange span-2" aria-labelledby="summary-title">

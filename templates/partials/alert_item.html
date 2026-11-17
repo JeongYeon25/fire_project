@@ -1,6 +1,6 @@
 {% load plant_ui %}
 <li class="alert-item{% if alert.is_resolved %} alert-item--resolved{% endif %}">
-  <span class="alert-item__icon">{% pixel "envelope" 24 "챗봇 알림" %}</span>
+  <span class="alert-item__icon">{% pixel "envelope" 24 "알림" %}</span>
   <div class="bubble">
     <div class="bubble__meta">
       <span class="tag tag--slot"><span class="dot" style="--c: {{ alert.plant.color }}"></span> {{ alert.plant.title }}</span>
