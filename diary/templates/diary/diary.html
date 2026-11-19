@@ -21,6 +21,7 @@
     </form>
   </section>
 
+  <div class="diary-side">
   <section class="win win--teal" aria-labelledby="diary-list-title">
     <h2 id="diary-list-title">내 다이어리</h2>
     <nav class="chip-row" aria-label="화분 필터" style="margin-bottom:12px">
@@ -51,10 +52,23 @@
     {% endif %}
   </section>
 
-  {% if plant_diaries %}
+  {% if plant_diaries or diary_devices %}
   <section class="win win--purple diary-plant" aria-labelledby="plant-diary-title">
     <h2 id="plant-diary-title">식물이 쓴 일기</h2>
     <p class="small muted" style="margin-bottom:10px">매일 밤 센서 값과 방문 기록을 보고 식물이 직접 남긴 일기예요. 기기 화면에도 보여요.</p>
+    {% if diary_devices %}
+    <div class="diary-make">
+      {% for device in diary_devices %}
+      <form method="post" action="{% url 'plants:device_diary_now' device.pk %}" data-confirm="오늘 일기를 지금 새로 만들까요? 오늘 일기가 있으면 새 일기로 바뀌어요.">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ diary_next }}">
+        <button type="submit" class="btn btn--small">{% if diary_devices|length > 1 %}{{ device.title }} {% endif %}오늘 일기 지금 만들기</button>
+      </form>
+      {% endfor %}
+      <p class="muted small">{{ cooldown }}분에 한 번, 하루에 정해진 횟수까지 만들 수 있어요.</p>
+    </div>
+    {% endif %}
+    {% if plant_diaries %}
     <ul class="diary-list">
       {% for item in plant_diaries %}
       <li class="diary-entry diary-entry--plant">
@@ -67,7 +81,11 @@
       </li>
       {% endfor %}
     </ul>
+    {% else %}
+    <p class="muted">아직 식물이 쓴 일기가 없어요.</p>
+    {% endif %}
   </section>
   {% endif %}
+  </div>
 </div>
 {% endblock %}

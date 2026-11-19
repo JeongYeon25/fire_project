@@ -523,3 +523,94 @@ class WebTests(Base):
         self.assertEqual(DeviceVisit.objects.count(), 1)
         self.device.refresh_from_db()
         self.assertIsNone(self.device.diary_plant)
+
+
+# ── 다이어리 화면의 "오늘 일기 지금 만들기" ──
+
+@override_settings(**LLM_ON)
+class DiaryPageButtonTests(Base):
+    BUTTON = "오늘 일기 지금 만들기"
+    NOTE = "10분에 한 번, 하루에 정해진 횟수까지 만들 수 있어요"
+
+    def press(self, next_value=None, follow=False):
+        data = {} if next_value is None else {"next": next_value}
+        return self.client.post(f"/devices/{self.device.pk}/diary/", data, follow=follow)
+
+    def test_owner_sees_button_even_without_diaries(self):
+        page = self.client.get("/diary/")
+        self.assertContains(page, "식물이 쓴 일기")
+        self.assertContains(page, self.BUTTON)
+        self.assertContains(page, self.NOTE)
+        self.assertContains(page, "아직 식물이 쓴 일기가 없어요.")
+        self.assertContains(page, f'action="/devices/{self.device.pk}/diary/"')
+        self.assertContains(page, 'name="next" value="/diary/#plant-diary-title"')
+        self.assertContains(page, "csrfmiddlewaretoken")
+        self.assertNotContains(page, f"/devices/{self.other_device.pk}/diary/")  # 남의 기기 버튼은 없다
+
+    def test_hidden_for_others_and_devices_without_plant(self):
+        # 다른 사용자: 기기는 있지만 채널에 연결된 화분이 없다
+        self.client.force_login(self.other)
+        page = self.client.get("/diary/")
+        self.assertNotContains(page, self.BUTTON)
+        self.assertNotContains(page, f"/devices/{self.device.pk}/diary/")
+        self.assertNotContains(page, "식물이 쓴 일기")
+        self.assertEqual(self.client.post(f"/devices/{self.device.pk}/diary/").status_code, 404)
+        # 내 기기라도 보관했거나 화분 연결이 없으면 숨김
+        self.client.force_login(self.me)
+        DeviceChannel.objects.update(plant=None)
+        self.assertNotContains(self.client.get("/diary/"), self.BUTTON)
+        DeviceChannel.objects.filter(device=self.device, channel=4).update(plant=self.d)
+        archive_device(self.device)
+        self.assertNotContains(self.client.get("/diary/"), self.BUTTON)
+
+    def test_keeps_filter_in_next(self):
+        page = self.client.get("/diary/?plant=D")
+        self.assertContains(page, 'name="next" value="/diary/?plant=D#plant-diary-title"')
+
+    def test_redirect_back_to_diary(self):
+        with mock.patch.object(llm, "_send", FakeSend(reply())):
+            res = self.press("/diary/?plant=D#plant-diary-title")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res["Location"], "/diary/?plant=D#plant-diary-title")
+        page = self.client.get("/diary/")
+        self.assertContains(page, "오늘 일기를 만들었어요")
+        self.assertContains(page, DIARY_TEXT)
+
+    def test_unsafe_next_falls_back_to_device_page(self):
+        device_page = f"/devices/{self.device.pk}/"
+        for bad in ("https://evil.example/", "//evil.example/x", "javascript:alert(1)", "/\\evil.example", "", "diary/"):
+            DiaryRun.objects.all().delete()  # 쿨다운 없이 매번 확인
+            with mock.patch.object(llm, "_send", FakeSend(reply())):
+                res = self.press(bad)
+            self.assertEqual(res["Location"], device_page, bad)
+        DiaryRun.objects.all().delete()
+        with mock.patch.object(llm, "_send", FakeSend(reply())):
+            res = self.press()  # 내 기기 화면 버튼(next 없음)은 그대로
+        self.assertEqual(res["Location"], device_page)
+
+    def test_cooldown_message_on_diary_page(self):
+        fake = FakeSend(reply())
+        with mock.patch.object(llm, "_send", fake):
+            self.press("/diary/")
+            res = self.press("/diary/", follow=True)
+        self.assertEqual(res.redirect_chain[-1][0], "/diary/")
+        self.assertContains(res, "10분에 한 번만 만들 수 있어요")
+        self.assertEqual(len(fake.calls), 1)
+
+    @override_settings(DIARY_DAILY_CALL_LIMIT=1)
+    def test_limit_message_on_diary_page(self):
+        DiaryRun.objects.create(device=self.device, date=timezone.localdate(), attempt=1, trigger="schedule", llm_calls=1,
+                                started_at=timezone.now() - timedelta(hours=1), finished_at=timezone.now() - timedelta(hours=1))
+        fake = FakeSend(reply())
+        with mock.patch.object(llm, "_send", fake):
+            res = self.press("/diary/", follow=True)
+        self.assertEqual(res.redirect_chain[-1][0], "/diary/")
+        self.assertContains(res, "오늘 만들 수 있는 횟수를 다 썼어요")
+        self.assertEqual(fake.calls, [])
+
+    def test_layout_right_column_grouped(self):
+        self.make_diary()
+        html = self.client.get("/diary/").content.decode()
+        side = html.index('class="diary-side"')
+        self.assertLess(side, html.index('id="diary-list-title"'))
+        self.assertLess(html.index('id="diary-list-title"'), html.index('id="plant-diary-title"'))

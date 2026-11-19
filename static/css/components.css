@@ -765,5 +765,8 @@ input[type="datetime-local"].input { min-height: 40px; }
 .plant-lines { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 6px 0 0; }
 .plant-lines dt { font-weight: 700; }
 .plant-lines dd { margin: 0; word-break: keep-all; }
-.diary-layout .diary-plant { grid-column: 2; }
-@media (max-width: 960px) { .diary-layout .diary-plant { grid-column: auto; } }
+/* 다이어리 오른쪽: 내 다이어리 + 식물이 쓴 일기를 한 묶음으로(왼쪽 창 높이와 상관없이 위아래로 붙는다) */
+.diary-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.diary-make { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 12px; }
+.diary-make form { display: inline; }
+.diary-make p { flex-basis: 100%; margin: 0; }

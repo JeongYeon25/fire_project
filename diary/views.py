@@ -1,10 +1,13 @@
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from accounts.decorators import app_view
 from companion.models import DeviceDiary
+from companion.services import diary_plant_for
+from plants.models import SensorDevice
 from plants.views import my_plants
 
 from .models import DiaryEntry
@@ -53,9 +56,14 @@ def diary(request):
     plant_diaries = DeviceDiary.objects.filter(device__owner=request.user).select_related("plant")
     if slot:
         plant_diaries = plant_diaries.filter(plant__slot=slot)
+    # "오늘 일기 지금 만들기": 내(보관하지 않은) 기기 중 일기 쓸 화분이 있는 것만. 주소·동작은 내 기기 화면 버튼과 같다.
+    diary_devices = [d for d in SensorDevice.objects.filter(owner=request.user, archived_at__isnull=True) if diary_plant_for(d)]
     context = {
         "form": form,
         "entries": entries[:60],
+        "diary_devices": diary_devices,
+        "diary_next": request.get_full_path() + "#plant-diary-title",
+        "cooldown": settings.DIARY_COOLDOWN_MINUTES,
         "plant_diaries": plant_diaries.order_by("-date", "-created_at")[:30],
         "plants": my_plants(request.user),
         "slot": slot,

@@ -11,6 +11,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -167,18 +169,33 @@ DIARY_MESSAGES = {
 }
 
 
+def safe_next(request, default):
+    """폼의 next가 같은 사이트 안의 경로(/로 시작, //·다른 주소·javascript: 아님)면 그것, 아니면 default."""
+    target = (request.POST.get("next") or "").strip()
+    if (
+        target.startswith("/")
+        and not target.startswith("//")
+        and "\\" not in target
+        and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure())
+    ):
+        return target
+    return default
+
+
 @app_view
 @require_POST
 def device_diary_now(request, pk):
-    """오늘 일기 지금 만들기(주인만). 기기당 DIARY_COOLDOWN_MINUTES 간격, 하루 호출 상한 안에서."""
+    """오늘 일기 지금 만들기(주인만). 기기당 DIARY_COOLDOWN_MINUTES 간격, 하루 호출 상한 안에서.
+    내 기기 화면과 다이어리 화면에서 부른다. 끝나면 next(같은 사이트 경로만)로, 없으면 기기 화면으로 돌아간다."""
     device = get_my_device(request, pk)
+    back = safe_next(request, reverse("plants:device", args=[device.pk]))
     if diary_service.in_cooldown(device):
         messages.info(request, f"일기는 {settings.DIARY_COOLDOWN_MINUTES}분에 한 번만 만들 수 있어요. 잠시 뒤 다시 눌러 주세요.")
-        return redirect("plants:device", pk=device.pk)
+        return redirect(back)
     result = diary_service.generate_diary(device, trigger="web", force=True)
     level, text = DIARY_MESSAGES.get(result.status, DIARY_MESSAGES[diary_service.FAILED])
     getattr(messages, level)(request, text)
-    return redirect("plants:device", pk=device.pk)
+    return redirect(back)
 
 
 @app_view
