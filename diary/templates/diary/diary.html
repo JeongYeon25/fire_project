@@ -50,5 +50,24 @@
     </div>
     {% endif %}
   </section>
+
+  {% if plant_diaries %}
+  <section class="win win--purple diary-plant" aria-labelledby="plant-diary-title">
+    <h2 id="plant-diary-title">식물이 쓴 일기</h2>
+    <p class="small muted" style="margin-bottom:10px">매일 밤 센서 값과 방문 기록을 보고 식물이 직접 남긴 일기예요. 기기 화면에도 보여요.</p>
+    <ul class="diary-list">
+      {% for item in plant_diaries %}
+      <li class="diary-entry diary-entry--plant">
+        <div class="diary-entry__meta">
+          <time datetime="{{ item.date|date:'Y-m-d' }}"><strong>{{ item.date|date:"n월 j일" }}</strong></time>
+          {% if item.plant %}<span class="tag tag--slot"><span class="dot" style="--c: {{ item.plant.color }}"></span> {{ item.plant.title }}</span>{% endif %}
+          <span class="tag">식물이 쓴 일기</span>
+        </div>
+        <p>{{ item.diary }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

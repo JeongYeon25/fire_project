@@ -179,3 +179,18 @@ def first_error(form):
         if errors:
             return errors[0]
     return ""
+
+
+class DiaryPlantForm(forms.Form):
+    """LCD 일기를 쓸 화분. 선택지는 이 기기 채널에 연결된 내 화분만."""
+
+    def __init__(self, *args, device, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.device = device
+        plants = Plant.objects.filter(owner=device.owner, device_channels__device=device).select_related("crop").order_by("device_channels__channel")
+        field = forms.ModelChoiceField(
+            queryset=plants, required=False, empty_label="자동(가장 낮은 채널의 화분)", label="일기 쓸 화분",
+            initial=device.diary_plant_id,
+        )
+        field.label_from_instance = lambda p: f"{p.title} · {p.slot_label}" if p.name else p.slot_label
+        self.fields["plant"] = field

@@ -11,6 +11,7 @@ urlpatterns = [
     path("", include("diary.urls")),
     path("", include("alerts.urls")),
     path("", include("advisor.urls")),
+    path("", include("companion.urls")),
 ]
 
 # 사진(media)은 공개 주소로 내보내지 않고 plants:photo_file(화분 주인만)로만 본다.

@@ -16,9 +16,11 @@ from django.views.decorators.http import require_POST
 
 from accounts.decorators import app_view
 from alerts.services import release_unlinked_sensor_alerts
+from companion import services as diary_service
+from companion.models import DeviceDiary
 
 from .devices import archive_device, rebuild_device
-from .forms import DeviceAddForm, DeviceChannelForm, first_error
+from .forms import DeviceAddForm, DeviceChannelForm, DiaryPlantForm, first_error
 from .models import Plant, SensorDevice, generate_device_id
 from .text import josa
 
@@ -127,9 +129,56 @@ def device_detail(request, pk):
         "has_plants": Plant.objects.filter(owner=request.user).exists(),
         "send_url": send_url(request),
         "nonce": new_nonce(request),
+        "diary_form": DiaryPlantForm(device=device),
+        "diary_plant": diary_service.diary_plant_for(device),
+        "latest_diary": DeviceDiary.objects.filter(device=device).order_by("-date").first(),
+        "diary_hour": settings.DIARY_HOUR,
+        "cooldown": settings.DIARY_COOLDOWN_MINUTES,
         "nav": "devices",
     }
     return render(request, "plants/device_detail.html", context)
+
+
+@app_view
+@require_POST
+def device_diary_plant(request, pk):
+    """LCD 일기를 쓸 화분 고르기(이 기기 채널에 연결된 내 화분 중에서, 비우면 가장 낮은 채널)."""
+    device = get_my_device(request, pk)
+    form = DiaryPlantForm(request.POST, device=device)
+    if not form.is_valid():
+        messages.error(request, "일기 화분을 저장하지 못했어요. " + first_error(form))
+        return redirect("plants:device", pk=device.pk)
+    device.diary_plant = form.cleaned_data["plant"]
+    device.save(update_fields=["diary_plant"])
+    if device.diary_plant:
+        messages.success(request, f"이제 {josa(device.diary_plant.title, '이', '가')} 일기를 써요.")
+    else:
+        messages.success(request, "가장 낮은 채널에 연결된 화분이 일기를 써요.")
+    return redirect("plants:device", pk=device.pk)
+
+
+DIARY_MESSAGES = {
+    diary_service.MADE: ("success", "오늘 일기를 만들었어요. 기기는 다음에 일기를 가져갈 때 새 문장을 보여 줘요."),
+    diary_service.NO_PLANT: ("error", "센서 채널에 연결된 화분이 없어 일기를 만들 수 없어요."),
+    diary_service.DISABLED: ("info", "식물 일기는 준비 중이에요."),
+    diary_service.LIMIT: ("error", "오늘 만들 수 있는 횟수를 다 썼어요. 내일 다시 시도해 주세요."),
+    diary_service.BUSY: ("info", "일기를 만드는 중이에요. 잠시 뒤 다시 확인해 주세요."),
+    diary_service.FAILED: ("error", "일기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 전에 만든 일기는 그대로 있어요."),
+}
+
+
+@app_view
+@require_POST
+def device_diary_now(request, pk):
+    """오늘 일기 지금 만들기(주인만). 기기당 DIARY_COOLDOWN_MINUTES 간격, 하루 호출 상한 안에서."""
+    device = get_my_device(request, pk)
+    if diary_service.in_cooldown(device):
+        messages.info(request, f"일기는 {settings.DIARY_COOLDOWN_MINUTES}분에 한 번만 만들 수 있어요. 잠시 뒤 다시 눌러 주세요.")
+        return redirect("plants:device", pk=device.pk)
+    result = diary_service.generate_diary(device, trigger="web", force=True)
+    level, text = DIARY_MESSAGES.get(result.status, DIARY_MESSAGES[diary_service.FAILED])
+    getattr(messages, level)(request, text)
+    return redirect("plants:device", pk=device.pk)
 
 
 @app_view

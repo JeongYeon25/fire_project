@@ -178,6 +178,10 @@ class SensorDevice(models.Model):
     # 값이 빈 행(no_data)을 포함해 마지막으로 받은 행의 측정 시각
     last_seen = models.DateTimeField("마지막 수신", null=True, blank=True)
     archived_at = models.DateTimeField("보관한 시각", null=True, blank=True)
+    # LCD 화면용 식물 일기(companion 앱)를 쓸 화분. 비어 있거나 이 기기 채널에 연결돼 있지 않으면 가장 낮은 채널의 화분.
+    diary_plant = models.ForeignKey(
+        "Plant", on_delete=models.SET_NULL, null=True, blank=True, related_name="diary_devices", verbose_name="일기 화분"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

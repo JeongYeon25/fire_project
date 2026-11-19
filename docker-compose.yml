@@ -12,7 +12,8 @@ services:
       - .:/usr/src/app
     restart: unless-stopped
 
-  # 센서 연결 점검을 10분마다 실행한다. 이 서비스 하나만 돌리므로 웹 워커 수와 상관없이 중복 실행되지 않는다.
+  # 10분마다: 센서 연결 점검 + LCD 식물 일기(방문 기록 정리, 매일 DIARY_HOUR(기본 21시, 서울) 이후 오늘 일기가 없는 기기만 만듦).
+  # 이 서비스 하나만 돌리므로 웹 워커 수와 상관없이 중복 실행되지 않는다.
   scheduler:
     build: .
     image: fire-project
@@ -20,7 +21,7 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     volumes:
       - .:/usr/src/app
-    command: ["sh", "-c", "while true; do python manage.py check_sensors; sleep 600; done"]
+    command: ["sh", "-c", "while true; do python manage.py check_sensors; python manage.py make_device_diary --due; sleep 600; done"]
     depends_on:
       - web
     restart: unless-stopped

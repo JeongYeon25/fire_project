@@ -4,6 +4,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from accounts.decorators import app_view
+from companion.models import DeviceDiary
 from plants.views import my_plants
 
 from .models import DiaryEntry
@@ -48,9 +49,14 @@ def diary(request):
     entries = DiaryEntry.objects.filter(owner=request.user).select_related("plant")
     if slot:
         entries = entries.filter(plant__slot=slot)
+    # 기기(LCD)용으로 서버가 쓴 식물 일기. 읽기 전용이고 내 다이어리 목록·개수와는 따로 보여 준다.
+    plant_diaries = DeviceDiary.objects.filter(device__owner=request.user).select_related("plant")
+    if slot:
+        plant_diaries = plant_diaries.filter(plant__slot=slot)
     context = {
         "form": form,
         "entries": entries[:60],
+        "plant_diaries": plant_diaries.order_by("-date", "-created_at")[:30],
         "plants": my_plants(request.user),
         "slot": slot,
         "nav": "diary",

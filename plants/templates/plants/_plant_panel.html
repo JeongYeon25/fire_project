@@ -144,6 +144,7 @@
       <li>사진 <b>{{ delete_counts.photos }}</b>장</li>
       <li>할 일 <b>{{ delete_counts.tasks }}</b>개</li>
       <li>상담 기록 <b>{{ delete_counts.chats }}</b>개</li>
+      {% if delete_counts.plant_diaries %}<li>식물이 쓴 일기 <b>{{ delete_counts.plant_diaries }}</b>개</li>{% endif %}
     </ul>
     {% if delete_channels %}
       <p class="small muted">연결된 센서 채널({% for ch in delete_channels %}{{ ch.device.title }} soil{{ ch.channel }}{% if not forloop.last %}, {% endif %}{% endfor %})은 연결이 풀려요. 기기가 보낸 원래 값은 기기에 그대로 남아요.</p>

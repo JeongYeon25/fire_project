@@ -144,7 +144,7 @@ class PlantDeleteTests(TestCase):
     def test_counts_match_what_is_actually_deleted(self):
         self.fill(self.a)
         counts = plant_delete_counts(self.a)
-        self.assertEqual(counts, {"readings": 2, "diary": 2, "alerts": 1, "photos": 1, "tasks": 1, "chats": 2})
+        self.assertEqual(counts, {"readings": 2, "diary": 2, "alerts": 1, "photos": 1, "tasks": 1, "chats": 2, "plant_diaries": 0})
         collector = Collector(using="default")
         collector.collect([self.a])
         cascaded = {model._meta.label: len(objs) for model, objs in collector.data.items()}

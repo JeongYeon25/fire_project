@@ -129,8 +129,8 @@ def _error_code(raw):
         return ""
 
 
-def complete(system, messages):
-    """시스템 지침 + 메시지 → 답변 글. 실패하면 LLMError."""
+def complete(system, messages, max_output_tokens=None):
+    """시스템 지침 + 메시지 → 답변 글. 실패하면 LLMError. max_output_tokens를 주지 않으면 settings.LLM_MAX_OUTPUT_TOKENS."""
     if not is_enabled():
         raise LLMError("disabled")
     provider = PROVIDERS[settings.LLM_PROVIDER]
@@ -139,7 +139,7 @@ def complete(system, messages):
         api_key=settings.LLM_API_KEY,
         system=system,
         messages=messages,
-        max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS,
+        max_output_tokens=max_output_tokens or settings.LLM_MAX_OUTPUT_TOKENS,
         reasoning_effort=settings.LLM_REASONING_EFFORT,
     )
     started = time.monotonic()

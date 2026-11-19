@@ -759,3 +759,11 @@ input[type="datetime-local"].input { min-height: 40px; }
   .danger-zone { border-color: #ff9db0; }
   .danger-zone > summary, .danger-text { color: #ff9db0; }
 }
+
+/* ── 식물이 쓴 일기(LCD 화면용, 읽기 전용) ── */
+.diary-entry--plant { background: var(--soft-lavender, #e8defc); }
+.plant-lines { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 6px 0 0; }
+.plant-lines dt { font-weight: 700; }
+.plant-lines dd { margin: 0; word-break: keep-all; }
+.diary-layout .diary-plant { grid-column: 2; }
+@media (max-width: 960px) { .diary-layout .diary-plant { grid-column: auto; } }

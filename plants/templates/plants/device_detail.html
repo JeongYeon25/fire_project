@@ -40,6 +40,46 @@
     {% endif %}
   </section>
 
+  <section class="win win--purple" aria-labelledby="lcd-diary-title">
+    <h2 id="lcd-diary-title">화면 속 식물 일기</h2>
+    <p class="small">기기 화면(LCD)에 띄울 식물 일기와 기분별 짧은 문장이에요. 매일 밤 {{ diary_hour }}시에 그날의 센서 값과 방문 기록으로 새로 써요.</p>
+    {% if diary_form.fields.plant.queryset.exists %}
+    <form method="post" action="{% url 'plants:device_diary_plant' device.pk %}">
+      {% csrf_token %}
+      <div class="field">
+        <label for="{{ diary_form.plant.id_for_label }}">{{ diary_form.plant.label }}</label>
+        {{ diary_form.plant }}
+      </div>
+      <p class="muted small">지금 일기를 쓰는 화분: <b>{% if diary_plant %}{{ diary_plant.title }}{% else %}없음{% endif %}</b></p>
+      <div class="form-actions"><button class="btn btn--ghost btn--small" type="submit">일기 화분 저장</button></div>
+    </form>
+    {% else %}
+    <p class="muted small">센서 채널에 화분을 연결하면 그 화분이 일기를 써요.</p>
+    {% endif %}
+
+    {% if latest_diary %}
+    <div class="diary-entry diary-entry--plant" style="margin-top:12px">
+      <div class="diary-entry__meta"><strong>{{ latest_diary.date|date:"n월 j일" }} 일기</strong>{% if latest_diary.plant %}<span class="tag">{{ latest_diary.plant.title }}</span>{% endif %}</div>
+      <p>{{ latest_diary.diary }}</p>
+      <dl class="plant-lines small">
+        <dt>웃음</dt><dd>{{ latest_diary.lines.happy|join:" · " }}</dd>
+        <dt>슬픔</dt><dd>{{ latest_diary.lines.sad|join:" · " }}</dd>
+        <dt>화남</dt><dd>{{ latest_diary.lines.angry|join:" · " }}</dd>
+      </dl>
+    </div>
+    {% else %}
+    <p class="muted small">아직 만든 일기가 없어요.</p>
+    {% endif %}
+
+    {% if diary_plant %}
+    <form method="post" action="{% url 'plants:device_diary_now' device.pk %}" data-confirm="오늘 일기를 지금 새로 만들까요? 오늘 일기가 있으면 새 일기로 바뀌어요.">
+      {% csrf_token %}
+      <div class="form-actions" style="margin-top:10px"><button type="submit" class="btn btn--small">오늘 일기 지금 만들기</button></div>
+    </form>
+    <p class="muted small">{{ cooldown }}분에 한 번, 하루에 정해진 횟수까지 만들 수 있어요.</p>
+    {% endif %}
+  </section>
+
   <section class="win win--yellow" aria-labelledby="key-title">
     <h2 id="key-title">기기 키</h2>
     <p>키를 잃어버렸거나 다른 사람이 알게 됐다면 새로 발급하세요. <b>이전 키는 바로 쓸 수 없게 돼요.</b></p>

@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "diary",
     "alerts",
     "advisor",
+    "companion",
 ]
 
 MIDDLEWARE = [
@@ -145,7 +146,7 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
         name: {"handlers": ["console"], "level": "WARNING", "propagate": False}
-        for name in ("accounts", "plants", "diary", "alerts", "advisor")
+        for name in ("accounts", "plants", "diary", "alerts", "advisor", "companion")
     },
 }
 
@@ -207,6 +208,14 @@ CHAT_GLOBAL_DAILY_LIMIT = env_int("CHAT_GLOBAL_DAILY_LIMIT", 0)  # 서비스 전
 CHAT_QUESTION_MAX = 200  # 질문 글자 수
 CHAT_HISTORY_SHOWN = 10  # 화면에 보여 줄 최근 대화 수
 CHAT_HISTORY_PAIRS = 2  # 이어지는 질문을 위해 함께 보내는 직전 대화(질문+답) 쌍
+
+# Pi LCD 화면용 식물 일기(companion 앱). LLM 설정(회사·키·모델)은 위 상담소와 같이 쓴다.
+DIARY_HOUR = env_int("DIARY_HOUR", 21)  # 매일 이 시각(서울) 이후 scheduler가 오늘 일기를 만든다
+DIARY_DAILY_CALL_LIMIT = env_int("DIARY_DAILY_CALL_LIMIT", 4)  # 기기 하나의 하루 LLM 호출 상한(재요청 포함)
+DIARY_GLOBAL_DAILY_CALL_LIMIT = env_int("DIARY_GLOBAL_DAILY_CALL_LIMIT", 10)  # 서비스 전체 하루 상한
+DIARY_MAX_OUTPUT_TOKENS = env_int("DIARY_MAX_OUTPUT_TOKENS", 1500)
+DIARY_COOLDOWN_MINUTES = 10  # 내 기기 화면 "오늘 일기 지금 만들기" 기기당 간격
+VISIT_KEEP_DAYS = 30  # 방문 기록 보관 기간
 
 # 알림 메일 (alerts/emails.py). EMAIL_HOST가 비어 있으면 실제로 보내지 않고 터미널에 출력한다.
 # 비밀번호는 코드에 쓰지 않는다. 587(STARTTLS)이면 EMAIL_USE_TLS=1, 465(SSL)이면 EMAIL_USE_SSL=1 (둘 중 하나만).
