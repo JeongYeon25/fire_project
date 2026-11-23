@@ -41,4 +41,7 @@ urlpatterns = [
     path("health", api.health, name="health"),
     path("health/", api.health),
     path("api/todo/", api.todo_check, name="todo"),
+    # 라즈베리파이 LCD 절전 화면: 주인이 고른 작물 그림 (기기 키)
+    path("api/lcd/character/", api.lcd_character, name="lcd_character"),
+    path("api/lcd/character", api.lcd_character),
 ]

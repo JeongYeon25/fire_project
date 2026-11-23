@@ -68,6 +68,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",  # DEBUG가 꺼져 있어도 정적 파일(static)을 gunicorn에서 바로 낸다
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "accounts.lcd.LcdModeMiddleware",  # ?lcd=1 이면 LCD(800x480) 배치
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -88,6 +89,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.profile",
+                "accounts.lcd.lcd_mode",
             ],
         },
     },

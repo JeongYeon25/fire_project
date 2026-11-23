@@ -14,6 +14,9 @@ from accounts.decorators import app_view
 from alerts.emails import send_alert_emails
 from alerts.services import check_owner_sensors, process_reading
 
+from django.templatetags.static import static
+
+from .characters import CROP_NAMES, SPARE_STATES, STATES, _has_png, normalize, png_path
 from .devices import lux_since, run_alerts, save_rows
 from .metrics import METRICS, display_value
 from .models import Plant, SensorDevice, SensorReading, TodoCheck
@@ -248,3 +251,24 @@ def todo_check(request):
     else:
         TodoCheck.objects.filter(owner=request.user, date=today, key=key).delete()
     return JsonResponse({"key": key, "checked": checked})
+
+
+@require_GET
+def lcd_character(request):
+    """LCD 절전 화면(라즈베리파이)용: 이 기기 주인이 고른 작물과 그 작물 그림 주소.
+
+    GET /api/lcd/character, 헤더 X-API-Key = 기기 키(센서 전송과 같은 키). 키가 틀리면 401.
+    웹에서 작물을 바꾸면 파이가 다음에 물어볼 때(10분 간격) 절전 화면 캐릭터도 바뀐다.
+    images에는 PNG가 있는 상태만 넣는다(ok·thirsty·dark·sick + 예비 hot·happy·angry·love).
+    """
+    device = _device_for_key(request.headers.get("X-API-Key", "").strip())
+    if device is None:
+        return JsonResponse({"error": "X-API-Key가 없거나 맞지 않아요."}, status=401)
+    profile = getattr(device.owner, "profile", None)
+    slug, _ = normalize(profile.crop_slug if profile else None, "ok")
+    images = {
+        state: request.build_absolute_uri(static(png_path(slug, state)))
+        for state in STATES + SPARE_STATES
+        if _has_png(slug, state)
+    }
+    return JsonResponse({"crop": slug, "crop_name": CROP_NAMES[slug], "images": images})

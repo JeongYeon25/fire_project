@@ -1,0 +1,82 @@
+/* LCD 모드 (라즈베리파이 LCD 800x480) — body.is-lcd 일 때만 적용된다.
+   켜기: 주소 뒤에 ?lcd=1 / 끄기: ?lcd=0  (accounts/lcd.py)
+   기능·데이터는 웹과 같고 배치만 바꾼다.
+   - 세로가 480px로 짧으므로 아래쪽 탭 대신 왼쪽 세로 아이콘 줄(76px)
+   - 여백·제목을 줄여 한 화면에 더 많이
+   - 손가락으로 누르기 쉽게 버튼 높이는 유지 */
+
+.is-lcd { font-size: 14px; }
+
+/* 왼쪽 세로 메뉴 */
+.is-lcd .app { grid-template-columns: 76px minmax(0, 1fr); }
+
+.is-lcd .side {
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  height: 100vh;
+  border-top: 0;
+  border-right: 2px solid var(--line);
+  overflow-y: auto;
+}
+
+.is-lcd .side__logo,
+.is-lcd .side__me { display: none; }
+
+.is-lcd .nav {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  height: 100%;
+  gap: 0;
+  padding: 4px;
+}
+
+.is-lcd .nav a {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  margin: 0;
+  padding: 4px 2px;
+  border-radius: 9px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.is-lcd .nav a[aria-current="page"] { box-shadow: 0 2px 0 var(--line); }
+.is-lcd .nav__long { display: none; }
+.is-lcd .nav__short { display: inline; }
+.is-lcd .nav a.nav__desktop { display: none; }  /* 내 기기는 알림·설정에서 들어간다 (모바일과 같음) */
+
+/* 본문 */
+.is-lcd .main {
+  max-width: none;
+  padding: 10px 14px 16px;
+}
+
+.is-lcd .page-title { font-size: 20px; margin-bottom: 2px; }
+.is-lcd .page-head { gap: 6px; margin-bottom: 8px; }
+.is-lcd .page-desc { display: none; }   /* 제목 아래 설명 문장은 LCD에서 숨김 */
+
+.is-lcd .grid,
+.is-lcd .home-grid { gap: 12px; }
+.is-lcd .grid-2,
+.is-lcd .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* 창(카드) 안쪽 여백 */
+.is-lcd .win > h2:first-child,
+.is-lcd .win-title {
+  padding: 4px 76px 4px 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* 대화상자(식물 상담소 등)는 LCD 화면을 거의 꽉 채운다 */
+.is-lcd .win-dialog {
+  width: calc(100vw - 24px);
+  max-width: none;
+  max-height: calc(100vh - 24px);
+}

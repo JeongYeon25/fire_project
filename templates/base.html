@@ -11,8 +11,9 @@
   <link rel="stylesheet" href="{% static 'css/components.css' %}?v=5">
   <link rel="stylesheet" href="{% static 'css/pages.css' %}">
   <link rel="stylesheet" href="{% static 'css/desktop.css' %}">
+  {% if lcd_mode %}<link rel="stylesheet" href="{% static 'css/lcd.css' %}">{% endif %}
 </head>
-<body>
+<body{% if lcd_mode %} class="is-lcd"{% endif %}>
 {% block body %}{% endblock %}
 <script src="{% static 'js/common.js' %}"></script>
 {% block scripts %}{% endblock %}
