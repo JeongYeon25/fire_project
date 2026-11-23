@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, device_views, task_views, views
+from . import api, device_views, photo_api, task_views, views
 
 app_name = "plants"
 
@@ -44,4 +44,7 @@ urlpatterns = [
     # 라즈베리파이 LCD 절전 화면: 주인이 고른 작물 그림 (기기 키)
     path("api/lcd/character/", api.lcd_character, name="lcd_character"),
     path("api/lcd/character", api.lcd_character),
+    # 라즈베리파이 카메라: 하루 1장 + 성장 GIF (기기 키)
+    path("api/photos/", photo_api.receive_photo, name="device_photo"),
+    path("api/photos", photo_api.receive_photo),
 ]

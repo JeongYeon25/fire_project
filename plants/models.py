@@ -357,6 +357,9 @@ class PlantPhoto(models.Model):
     taken_at = models.DateTimeField("촬영 시각", default=timezone.now, db_index=True)
     diagnosis = models.TextField("AI 진단", blank=True)
     recommendation = models.TextField("추천 행동", blank=True)
+    # 누가 올렸나: ""=사람이 웹에서, pi_daily=라즈베리파이 하루 1장, pi_growth=라즈베리파이 성장 GIF(화분마다 최신 1개만)
+    SOURCE_CHOICES = [("", "직접 올림"), ("pi_daily", "기기 하루 사진"), ("pi_growth", "기기 성장 GIF")]
+    source = models.CharField("올린 곳", max_length=16, choices=SOURCE_CHOICES, blank=True, default="")
 
     class Meta:
         ordering = ["-taken_at"]

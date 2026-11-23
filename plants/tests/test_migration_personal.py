@@ -112,7 +112,7 @@ class GroupRemovalMigrationTests(SimpleTestCase):
         # 뒤 마이그레이션에서 칸이 늘어날 수 있어(센서값 device_reading 등) 예전 칸만 비교한다
         columns = {
             "plants_sensorreading": "id, measured_at, moisture, light, temp, humidity, plant_id",
-            "plants_plantphoto": "*",
+            "plants_plantphoto": "id, image, taken_at, diagnosis, recommendation, plant_id",  # 이후 마이그레이션이 칸을 더해도(0014 source) 기존 값만 비교
             # alerts 0003(AlterField)에서 SQLite가 표를 다시 만들어 열 순서가 바뀌므로 열을 적어 둔다. 예전 channel(telegram)은 그대로.
             "alerts_alertlog": "id, kind, message, channel, sent_at, is_demo, plant_id, resolved_at",
         }
