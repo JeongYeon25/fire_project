@@ -6,7 +6,7 @@ from django.utils import timezone
 from alerts.services import release_unlinked_sensor_alerts
 
 from .devices import ArchivedDeviceError, rebuild_device, record_link_change
-from .models import ChannelPeriod, Crop, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, TodoCheck
+from .models import ChannelPeriod, Crop, SoilCalibration, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, TodoCheck
 
 
 @admin.register(Crop)
@@ -108,6 +108,23 @@ class ChannelPeriodAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SoilCalibration)
+class SoilCalibrationAdmin(admin.ModelAdmin):
+    """기간별 토양수분 환산식. 바꾸면 그 시각 이후 값을 다시 계산해야 해서 set_soil_calibration 명령으로만 넣고 지운다."""
+
+    list_display = ["device", "channel", "since", "air", "water", "note"]
+    list_filter = ["device"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False
 
 

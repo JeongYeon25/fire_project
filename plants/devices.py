@@ -4,6 +4,7 @@
 - 원시값은 DeviceReading에 그대로 저장한다(같은 기기·같은 시각이면 덮어씀). 값이 빈 행(no_data)도 남긴다.
 - 채널에 화분이 연결돼 있으면 계산한 값을 그 화분의 SensorReading으로 넣는다. 판정·그래프·알림은 SensorReading만 읽는다.
   - 토양수분 % = (공기 - 원시) / (공기 - 물) × 100, 0~100으로 자름 (settings.SOIL_CALIBRATION)
+    원시값 시각에 맞는 SoilCalibration이 있으면 그 값(마른 흙·물 준 직후)을 쓴다(센서를 다른 흙에 옮겨 다시 잰 경우).
   - 원시값이 비었거나 0, 1023 초과면 그 화분 값은 만들지 않는다(판정에서 빠짐).
   - 조도는 settings.LIGHT_LUX_SINCE 이후 값만 lux → klux로 넣고, 그 전 값(CdS 상대값)은 비워 둔다(빛 판정 안 함).
   - 칸 단위로 처리한다: dht_fail(온도·습도 null)이어도 토양수분이 있으면 물 판정에 쓴다.
@@ -25,7 +26,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from .models import ChannelPeriod, DeviceChannel, DeviceReading, SensorReading
+from .models import ChannelPeriod, DeviceChannel, DeviceReading, SensorReading, SoilCalibration
 
 SOIL_FIELDS = ("soil1", "soil2", "soil3", "soil4")
 INT_FIELDS = SOIL_FIELDS + ("n_samples",)
@@ -137,12 +138,13 @@ def is_empty(values):
     return all(values.get(name) is None for name in VALUE_FIELDS)
 
 
-def soil_percent(channel, raw):
-    """원시값 → 토양수분 %(0~100). 판정에 쓸 수 없는 값이면 None."""
+def soil_percent(channel, raw, calibration=None):
+    """원시값 → 토양수분 %(0~100). 판정에 쓸 수 없는 값이면 None.
+    calibration: (마른 흙, 물 준 직후) 원시값. 없으면 채널 기본값(settings.SOIL_CALIBRATION)."""
     lo, hi = settings.SOIL_RAW_VALID
     if raw is None or not lo <= raw <= hi:
         return None
-    air, water = settings.SOIL_CALIBRATION[channel]
+    air, water = calibration or settings.SOIL_CALIBRATION[channel]
     percent = (air - raw) / (air - water) * 100
     return round(max(0.0, min(100.0, percent)), 1)
 
@@ -169,7 +171,7 @@ def plant_readings_for(reading, channels, rules):
         return []  # 교정 구간
     result = []
     for ch in channels:
-        moisture = soil_percent(ch.channel, reading.soil(ch.channel))
+        moisture = soil_percent(ch.channel, reading.soil(ch.channel), getattr(ch, "calibration", None))
         if moisture is None:
             continue
         result.append(
@@ -195,13 +197,16 @@ def linked_channels(device):
 class Link:
     channel: int
     plant_id: int
+    calibration: tuple | None = None  # (마른 흙, 물 준 직후). None이면 채널 기본값
 
 
 class ChannelMap:
-    """채널마다 [시작, 끝) → 화분 구간 목록. at(시각)으로 그 시각에 연결돼 있던 채널들을 돌려준다."""
+    """채널마다 [시작, 끝) → 화분 구간 목록. at(시각)으로 그 시각에 연결돼 있던 채널들(과 그 시각의 환산식)을 돌려준다."""
 
-    def __init__(self, segments):
+    def __init__(self, segments, calibrations=None):
         self.segments = {ch: list(items) for ch, items in segments.items()}
+        # 채널마다 [(since, (air, water)), ...] since 오름차순
+        self.calibrations = {ch: list(items) for ch, items in (calibrations or {}).items()}
 
     @classmethod
     def load(cls, device):
@@ -212,7 +217,19 @@ class ChannelMap:
             boundary[period.channel] = period.ends_at
         for link in DeviceChannel.objects.filter(device=device, plant__isnull=False):
             segments[link.channel].append((boundary.get(link.channel), None, link.plant_id))
-        return cls(segments)
+        calibrations = defaultdict(list)
+        for cal in SoilCalibration.objects.filter(device=device).order_by("channel", "since"):
+            calibrations[cal.channel].append((cal.since, (cal.air, cal.water)))
+        return cls(segments, calibrations)
+
+    def calibration(self, channel, when):
+        """when에 쓸 환산식(가장 최근에 시작한 것). 없으면 None(채널 기본값)."""
+        found = None
+        for since, values in self.calibrations.get(channel, ()):
+            if since > when:
+                break
+            found = values
+        return found
 
     def __bool__(self):
         return any(plant_id for items in self.segments.values() for _, _, plant_id in items)
@@ -223,7 +240,7 @@ class ChannelMap:
             for start, end, plant_id in self.segments[channel]:
                 if (start is None or start <= when) and (end is None or when < end):
                     if plant_id:
-                        links.append(Link(channel, plant_id))
+                        links.append(Link(channel, plant_id, self.calibration(channel, when)))
                     break
         return links
 
@@ -526,4 +543,62 @@ def split_channel(device, channel, to_plant, at, now=None):
     result.from_before_kept = _device_count(device, from_plant_id, device_reading__time__lt=at)
     result.to_after = _device_count(device, to_plant.pk)
     result.already = not (changed or result.diary_plant_changed or result.diaries_moved or result.alerts_resolved)
+    return result
+
+
+class CalibrationError(Exception):
+    """set_soil_calibration을 할 수 없는 상태(명령에 그대로 보여 줄 문장)."""
+
+
+@dataclass
+class CalibrationResult:
+    status: str = ""  # created / updated / removed / same / missing
+    since: datetime | None = None
+    plants: dict = field(default_factory=dict)  # {plant_id: (그 시각 이후 값 개수 전, 후)}
+    rebuilt: int = 0
+
+
+def _counts_since(device, since):
+    from django.db.models import Count
+
+    rows = (
+        SensorReading.objects.filter(device_reading__device=device, device_reading__time__gte=since)
+        .values("plant_id")
+        .annotate(n=Count("id"))
+    )
+    return {row["plant_id"]: row["n"] for row in rows}
+
+
+@transaction.atomic
+def set_soil_calibration(device, channel, since, air=None, water=None, note="", remove=False):
+    """channel의 since 이후 환산식을 (air, water)로 정하거나(remove=True면 지운다) since 이후 화분 값만 다시 계산한다.
+    since 이전 값은 건드리지 않는다. 같은 값으로 다시 실행하면 바꾸지 않는다(status="same")."""
+    if device.archived_at is not None:
+        raise CalibrationError(f"{device.device_id}는 보관한 기기라 다시 계산하지 않아요.")
+    lo, hi = settings.SOIL_RAW_VALID
+    existing = SoilCalibration.objects.filter(device=device, channel=channel, since=since).first()
+    result = CalibrationResult(since=since)
+    before = _counts_since(device, since)
+    if remove:
+        if existing is None:
+            result.status = "missing"
+            return result
+        existing.delete()
+        result.status = "removed"
+    else:
+        if air is None or water is None or not (lo <= water < air <= hi):
+            raise CalibrationError(f"원시값은 {lo}~{hi}이고, 마른 흙 값이 물 준 직후 값보다 커야 해요.")
+        if existing is not None and (existing.air, existing.water) == (air, water):
+            result.status = "same"
+        elif existing is not None:
+            existing.air, existing.water, existing.note = air, water, note or existing.note
+            existing.save(update_fields=["air", "water", "note"])
+            result.status = "updated"
+        else:
+            SoilCalibration.objects.create(device=device, channel=channel, since=since, air=air, water=water, note=note)
+            result.status = "created"
+    if result.status != "same":
+        result.rebuilt = _rebuild_from(device, since)
+    after = _counts_since(device, since)
+    result.plants = {pid: (before.get(pid, 0), after.get(pid, 0)) for pid in sorted(set(before) | set(after))}
     return result

@@ -17,7 +17,7 @@ from alerts.services import check_owner_sensors, process_reading
 from django.templatetags.static import static
 
 from .characters import CROP_NAMES, SPARE_STATES, STATES, _has_png, normalize, png_path
-from .devices import lux_since, run_alerts, save_rows
+from .devices import ChannelMap, lux_since, run_alerts, save_rows
 from .metrics import METRICS, display_value
 from .models import Plant, SensorDevice, SensorReading, TodoCheck
 from .services import plant_status
@@ -53,6 +53,22 @@ def _range_start(range_key, now):
     return None
 
 
+def _calibration_changes(owner, plants, in_range):
+    """토양수분 환산식(SoilCalibration)이 바뀐 시각 중, 그 시각에 그 채널에 연결돼 있던 화분이 그래프에 있는 것."""
+    by_id = {p.id: p for p in plants}
+    changes = []
+    for device in SensorDevice.objects.filter(owner=owner, soil_calibrations__isnull=False).distinct():
+        cmap = ChannelMap.load(device)
+        for cal in device.soil_calibrations.all():
+            iso = in_range(cal.since)
+            if not iso:
+                continue
+            for link in cmap.at(cal.since):
+                if link.channel == cal.channel and link.plant_id in by_id:
+                    changes.append({"at": iso, "label": f"환산식 변경({by_id[link.plant_id].title})"})
+    return sorted(changes, key=lambda c: c["at"])
+
+
 @app_view
 @require_GET
 def graph_data(request):
@@ -76,6 +92,8 @@ def graph_data(request):
     changed_iso = in_range(request.profile.condition_changed_at)
     # 조도 센서 교체(CdS → BH1750) 시각: 조도 그래프에만 세로선
     light_changed_iso = in_range(lux_since()) if metric == "light" else None
+    # 토양수분 환산식 변경 시각: 수분 그래프에만 세로선
+    calibration_changes = _calibration_changes(request.user, plants, in_range) if metric == "moisture" else []
 
     qs = SensorReading.objects.filter(plant__in=plants, measured_at__lte=now)
     if not light_changed_iso:
@@ -128,6 +146,7 @@ def graph_data(request):
             "thresholds": thresholds,
             "condition_changed_at": changed_iso,
             "light_unit_changed_at": light_changed_iso,
+            "calibration_changes": calibration_changes,
         }
     )
 

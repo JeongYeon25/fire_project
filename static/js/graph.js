@@ -183,6 +183,10 @@
       marker(data.condition_changed_at, "", "조건 변경", PAD.top + 10);
       // 위쪽은 기준선 글자와 겹치기 쉬워서 아래쪽에 쓴다
       marker(data.light_unit_changed_at, " changed--sensor", "햇빛 센서 교체(lux)", PAD.top + ih - 6);
+      // 토양수분 환산식 변경(수분 그래프만)
+      (data.calibration_changes || []).forEach(function (c) {
+        marker(c.at, " changed--sensor", c.label, PAD.top + ih - 6);
+      });
       // 기준선
       var usedLabelY = [];
       data.thresholds.forEach(function (th) {
@@ -255,6 +259,14 @@
         lu.appendChild(document.createTextNode("햇빛 센서 교체 — 이후 lux (" + fmtTime(data.light_unit_changed_at) + ")"));
         legend.appendChild(lu);
       }
+      (data.calibration_changes || []).forEach(function (c) {
+        var lc2 = h("li");
+        var sw3 = h("span", "legend__dash");
+        sw3.style.setProperty("--c", "var(--t-blue)");
+        lc2.appendChild(sw3);
+        lc2.appendChild(document.createTextNode(c.label + " (" + fmtTime(c.at) + ")"));
+        legend.appendChild(lc2);
+      });
       renderTable();
     }
 

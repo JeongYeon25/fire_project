@@ -170,6 +170,8 @@ if env_bool("DJANGO_TRUST_FORWARDED_PROTO", False):
 # ※ 하드웨어 담당자 확인 전의 임시값. 규격(docs/hardware/api_spec_261021.txt 6번) 예시 "(590 - raw) / 321"의
 #   321을 분모(공기 - 물속)로 보고 물속 원시값을 590 - 321 = 269 등으로 계산했다(교정 이후 실제 최저 원시값 284/218/256/224).
 #   납땜 후 다시 재면 바꾸고 `python manage.py rebuild_device_readings --device pi-01`을 실행한다.
+#   센서를 다른 흙(화분)에 옮겨 다시 쟀을 때처럼 어느 시각부터만 바꾸려면 여기를 고치지 말고
+#   `python manage.py set_soil_calibration`(SoilCalibration 표, 그 시각 이후 값만 다시 계산)을 쓴다.
 SOIL_CALIBRATION = {
     1: (590, 269),  # 분모 321
     2: (578, 252),  # 분모 326

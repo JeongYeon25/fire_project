@@ -291,6 +291,31 @@ class ChannelPeriod(models.Model):
         return f"{self.device} soil{self.channel} ~{timezone.localtime(self.ends_at):%Y-%m-%d %H:%M}"
 
 
+class SoilCalibration(models.Model):
+    """토양수분 채널의 시각별 환산식: since 이후 원시값은 수분% = (air - 원시) / (air - water) × 100 (0~100으로 자름).
+
+    원시값 시각에 맞는 가장 최근 행을 쓰고, 없으면 settings.SOIL_CALIBRATION(채널 기본값)을 쓴다.
+    센서를 다른 흙(화분)에 옮겨 꽂아 다시 쟀을 때 그 시각부터만 바꾸려고 둔다 — 이전 기간 값은 다시 계산해도 그대로.
+    추가·삭제는 set_soil_calibration 명령으로만(그 시각 이후 화분 값을 다시 계산한다).
+    """
+
+    device = models.ForeignKey(SensorDevice, on_delete=models.CASCADE, related_name="soil_calibrations", verbose_name="기기")
+    channel = models.PositiveSmallIntegerField("채널", choices=DeviceChannel.CHANNELS)
+    since = models.DateTimeField("적용 시작")
+    air = models.PositiveSmallIntegerField("마른 흙 원시값(0%)")
+    water = models.PositiveSmallIntegerField("물 준 직후 원시값(100%)")
+    note = models.CharField("메모", max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["device", "channel", "since"]
+        constraints = [models.UniqueConstraint(fields=["device", "channel", "since"], name="unique_soil_calibration_since")]
+        verbose_name = verbose_name_plural = "토양수분 환산식"
+
+    def __str__(self):
+        return f"{self.device} soil{self.channel} {timezone.localtime(self.since):%Y-%m-%d %H:%M}~ ({self.air}/{self.water})"
+
+
 class DeviceReading(models.Model):
     """기기가 보낸 원시값 한 행. 값이 빈 행(note=no_data)도 그대로 남긴다."""
 
