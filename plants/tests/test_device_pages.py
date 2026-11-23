@@ -1,6 +1,7 @@
 """내 기기 화면: 등록(키 한 번만), 재발급, 채널 연결, 보관, 소유자만 접근, 기기 수 제한, 전송 주소."""
 
 import re
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
@@ -8,7 +9,7 @@ from django.utils import timezone
 
 from accounts.models import Profile
 from plants.devices import save_rows
-from plants.models import Crop, DeviceChannel, DeviceReading, Plant, SensorDevice, SensorReading, generate_device_id
+from plants.models import ChannelPeriod, Crop, DeviceChannel, DeviceReading, Plant, SensorDevice, SensorReading, generate_device_id
 
 User = get_user_model()
 KEY_RE = re.compile(r'id="device-key">([^<]+)<')
@@ -175,10 +176,26 @@ class DeviceDetailTests(DevicePageTestCase):
         self.assertEqual(self.links(), {1: "A", 2: "B", 3: None, 4: None})
         self.assertEqual(self.post_reading(self.device, self.raw).status_code, 200)
         self.assertEqual(SensorReading.objects.get(plant=p["A"]).moisture, 100.0)
-        # 맞바꾸기 → 다시 계산
-        self.channels({1: p["B"], 2: p["A"], 3: None, 4: None})
-        self.assertEqual(SensorReading.objects.get(plant=p["B"]).moisture, 100.0)
-        self.assertEqual(SensorReading.objects.get(plant=p["A"]).moisture, 0.0)
+        # 맞바꾸기 → 저장한 때부터 바뀐다. 지난 값은 그때 화분에 그대로.
+        res = self.channels({1: p["B"], 2: p["A"], 3: None, 4: None})
+        self.assertEqual(SensorReading.objects.get(plant=p["A"]).moisture, 100.0)
+        self.assertEqual(SensorReading.objects.get(plant=p["B"]).moisture, 0.0)
+        self.assertEqual(ChannelPeriod.objects.filter(device=self.device).count(), 2)
+        self.assertContains(self.client.get(res.url), "지난 값은 그때 연결돼 있던 화분에 그대로 남아요")
+        # 바꾼 뒤 시각의 값은 새 연결로
+        self.assertEqual(self.post_reading(self.device, self.raw, time=(timezone.localtime() + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")).status_code, 200)
+        self.assertEqual(SensorReading.objects.filter(plant=p["B"]).latest("measured_at").moisture, 100.0)
+        self.assertEqual(SensorReading.objects.filter(plant=p["A"]).latest("measured_at").moisture, 0.0)
+
+    def test_unlink_keeps_past_values(self):
+        p = self.plants
+        self.channels({1: p["A"], 2: None, 3: None, 4: None})
+        self.post_reading(self.device, self.raw)
+        self.channels({1: None, 2: None, 3: None, 4: None})
+        self.assertEqual(SensorReading.objects.filter(plant=p["A"]).count(), 1)  # 예전에는 지워졌음
+        # 다시 같은 화분을 연결해도 그사이 값은 넣지 않고, 지난 값은 그대로
+        self.channels({1: p["A"], 2: None, 3: None, 4: None})
+        self.assertEqual(SensorReading.objects.filter(plant=p["A"]).count(), 1)
 
     def test_same_plant_twice_refused(self):
         self.channels({1: self.plants["A"], 2: self.plants["A"], 3: None, 4: None})

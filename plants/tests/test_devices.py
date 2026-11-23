@@ -17,7 +17,7 @@ from accounts.models import Profile
 from alerts.models import AlertLog
 from alerts.services import check_light, check_sensor
 from plants.devices import RowError, clean_row, light_klux, parse_time, rebuild_device, save_rows, soil_percent
-from plants.models import Crop, DeviceChannel, DeviceReading, Plant, SensorDevice, SensorReading
+from plants.models import ChannelPeriod, Crop, DeviceChannel, DeviceReading, Plant, SensorDevice, SensorReading
 from plants.services import OFFLINE, OK, THIRSTY, DARK, evaluate, plant_status
 
 User = get_user_model()
@@ -444,14 +444,18 @@ class DeviceAdminTests(DeviceTestCase):
         self.assertContains(res, "발급됨(secret…)")
         self.assertContains(res, "soil4")
 
-    def test_changing_channel_rebuilds(self):
+    def test_changing_channel_keeps_past_values(self):
         self.save([row("2026-10-12T09:00:00", soil=(269, 578, 577, 576))])  # soil1만 100%
         channels = list(self.device.channels.order_by("channel"))
         # soil1 ↔ soil2 화분을 한 번에 맞바꾼다
         swap = {1: self.plants["B"], 2: self.plants["A"], 3: self.plants["C"], 4: self.plants["D"]}
         self.post_channels(channels, swap)
-        self.assertEqual(SensorReading.objects.get(plant=self.plants["B"]).moisture, 100.0)
-        self.assertEqual(SensorReading.objects.get(plant=self.plants["A"]).moisture, 0.0)
+        # 바꾼 때부터 적용: 지난 값은 그때 화분에 그대로, 연결 기록이 남는다.
+        self.assertEqual(SensorReading.objects.get(plant=self.plants["A"]).moisture, 100.0)
+        self.assertEqual(SensorReading.objects.get(plant=self.plants["B"]).moisture, 0.0)
+        self.assertEqual(
+            sorted(ChannelPeriod.objects.filter(device=self.device).values_list("channel", "plant__slot")), [(1, "A"), (2, "B")]
+        )
 
     def test_same_plant_on_two_channels_refused(self):
         channels = list(self.device.channels.order_by("channel"))

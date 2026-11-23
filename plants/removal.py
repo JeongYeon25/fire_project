@@ -3,7 +3,7 @@
 함께 지우는 것: 센서 값(SensorReading), 사진(행 + 파일), 알림 기록, 식물 상담소 대화(모두 CASCADE),
 그리고 FK가 SET_NULL이라 저절로 지워지지 않는 일기·할 일·식물이 쓴 일기(LCD, companion), 자리(slot) 문자열로 묶인 자동 할 일 체크(TodoCheck).
 남기는 것: 기기 원시값(DeviceReading — 기기의 것), 하루 질문 수(ChatUsage — 사용자의 것).
-기기 채널은 FK가 SET_NULL이라 연결만 풀리고 채널 행은 남는다. 화분과 그 센서 알림이 함께 지워지므로
+기기 채널은 FK가 SET_NULL이라 연결만 풀리고 채널 행은 남는다(지운 시각까지를 연결 기록 ChannelPeriod로 남김). 화분과 그 센서 알림이 함께 지워지므로
 '센서 연결 전'(is_released) 처리나 열린 센서 알림 정리와 충돌하지 않는다.
 사진 파일은 DB 삭제가 확정된 뒤(on_commit) 지운다.
 """
@@ -12,11 +12,13 @@ import logging
 import os
 
 from django.db import transaction
+from django.utils import timezone
 
 from advisor.models import ChatMessage
 from companion.models import DeviceDiary
 from diary.models import DiaryEntry
 
+from .devices import record_link_change
 from .models import Plant, Task, TodoCheck
 
 logger = logging.getLogger(__name__)
@@ -77,6 +79,10 @@ def delete_plant(plant):
         Task.objects.filter(owner_id=plant.owner_id, plant=plant).delete()
         DeviceDiary.objects.filter(plant=plant).delete()
         TodoCheck.objects.filter(owner_id=plant.owner_id, key__in=todo_keys(plant)).delete()
+        # 연결돼 있던 채널은 지금까지를 기록으로 남겨, 나중에 다른 화분을 연결해도 지운 화분 시절 값이 넘어가지 않게 한다.
+        now = timezone.now()
+        for link in plant.device_channels.select_related("device"):
+            record_link_change(link.device, link.channel, plant.pk, now)
         plant.delete()  # 센서 값·사진 행·알림·상담 대화 CASCADE, 기기 채널은 연결만 풀림
 
         transaction.on_commit(lambda: _delete_files(storage, photos))

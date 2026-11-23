@@ -9,18 +9,23 @@
   - 칸 단위로 처리한다: dht_fail(온도·습도 null)이어도 토양수분이 있으면 물 판정에 쓴다.
   - n_samples=0(그 1분에 데이터를 못 받음, no_data)이거나 settings.SENSOR_IGNORE_BEFORE(교정 구간) 이전이면 화분 값을 만들지 않는다.
 - 보정값·채널 연결·LIGHT_LUX_SINCE를 바꾸면 rebuild_device()로 화분 값을 다시 만든다(알림은 만들지 않음).
+- 어느 화분 값인지는 원시값 시각으로 정한다(ChannelMap): 지난 연결 구간(ChannelPeriod) 안이면 그 화분,
+  그 뒤는 지금 연결(DeviceChannel). 연결을 바꿀 때 record_link_change()로 바뀌기 전 연결을 구간으로 남긴다.
+  구간이 없는 채널은 지금 연결이 처음부터 적용된다(예전 동작 그대로).
 """
 
 import math
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Max
 from django.utils import timezone
 
-from .models import DeviceChannel, DeviceReading, SensorReading
+from .models import ChannelPeriod, DeviceChannel, DeviceReading, SensorReading
 
 SOIL_FIELDS = ("soil1", "soil2", "soil3", "soil4")
 INT_FIELDS = SOIL_FIELDS + ("n_samples",)
@@ -182,13 +187,71 @@ def plant_readings_for(reading, channels, rules):
 
 
 def linked_channels(device):
+    """지금 연결된 채널(화분이 있는 것)."""
     return list(DeviceChannel.objects.filter(device=device, plant__isnull=False))
 
 
-def _derive(device_readings, channels, rules):
+@dataclass(frozen=True)
+class Link:
+    channel: int
+    plant_id: int
+
+
+class ChannelMap:
+    """채널마다 [시작, 끝) → 화분 구간 목록. at(시각)으로 그 시각에 연결돼 있던 채널들을 돌려준다."""
+
+    def __init__(self, segments):
+        self.segments = {ch: list(items) for ch, items in segments.items()}
+
+    @classmethod
+    def load(cls, device):
+        segments = defaultdict(list)
+        boundary = {}
+        for period in ChannelPeriod.objects.filter(device=device).order_by("channel", "ends_at"):
+            segments[period.channel].append((period.starts_at, period.ends_at, period.plant_id))
+            boundary[period.channel] = period.ends_at
+        for link in DeviceChannel.objects.filter(device=device, plant__isnull=False):
+            segments[link.channel].append((boundary.get(link.channel), None, link.plant_id))
+        return cls(segments)
+
+    def __bool__(self):
+        return any(plant_id for items in self.segments.values() for _, _, plant_id in items)
+
+    def at(self, when):
+        links = []
+        for channel in sorted(self.segments):
+            for start, end, plant_id in self.segments[channel]:
+                if (start is None or start <= when) and (end is None or when < end):
+                    if plant_id:
+                        links.append(Link(channel, plant_id))
+                    break
+        return links
+
+
+def period_boundary(device, channel):
+    """이 채널의 지금 연결이 적용되기 시작한 시각(지난 구간의 마지막 끝). 구간이 없으면 None(처음부터)."""
+    return ChannelPeriod.objects.filter(device=device, channel=channel).aggregate(m=Max("ends_at"))["m"]
+
+
+def record_link_change(device, channel, old_plant_id, at=None):
+    """채널 연결을 바꾸기 직전에 부른다: 바뀌기 전 연결(old)을 at에 끝나는 구간으로 남긴다.
+
+    한 번도 연결된 적 없는 채널(구간도 없고 화분도 없음)을 처음 연결할 때는 남기지 않는다 — 처음 연결한 화분이
+    그전에 받은 값도 모두 받는다(기기를 먼저 켜고 나중에 연결하는 경우).
+    """
+    at = at or timezone.now()
+    start = period_boundary(device, channel)
+    if old_plant_id is None and start is None:
+        return None
+    if start is not None and at <= start:
+        at = start + timedelta(microseconds=1)
+    return ChannelPeriod.objects.create(device=device, channel=channel, plant_id=old_plant_id, starts_at=start, ends_at=at)
+
+
+def _derive(device_readings, cmap, rules):
     ids = [r.id for r in device_readings]
     SensorReading.objects.filter(device_reading_id__in=ids).delete()
-    rows = [sr for r in device_readings for sr in plant_readings_for(r, channels, rules)]
+    rows = [sr for r in device_readings for sr in plant_readings_for(r, cmap.at(r.time), rules)]
     SensorReading.objects.bulk_create(rows, batch_size=CHUNK)
     return rows
 
@@ -251,7 +314,7 @@ def save_rows(device, rows, since=None):
         cleaned[values["time"]] = values
         positions[values["time"]] = where
 
-    channels = linked_channels(device)
+    cmap = ChannelMap.load(device)
     rules = Rules.from_settings()
     times = sorted(cleaned)
     for start in range(0, len(times), CHUNK):
@@ -266,7 +329,7 @@ def save_rows(device, rows, since=None):
             update_fields=list(SAVE_FIELDS) + ["received_at"],
         )
         saved = list(DeviceReading.objects.filter(device=device, time__in=chunk))
-        made = _derive(saved, channels, rules)
+        made = _derive(saved, cmap, rules)
         result.plant_rows += len(made)
         for sr in made:
             current = result.latest.get(sr.plant_id)
@@ -325,21 +388,142 @@ def archive_device(device):
 
 @transaction.atomic
 def rebuild_device(device):
-    """이 기기에서 계산한 화분 값을 모두 지우고 원시값으로 다시 만든다. 만든 행 수를 돌려준다."""
+    """이 기기에서 계산한 화분 값을 모두 지우고 원시값으로 다시 만든다. 만든 행 수를 돌려준다.
+    화분은 원시값 시각의 연결로 정한다(지난 연결 구간의 값은 그대로 그때 화분)."""
     if device.archived_at is not None:
         raise ArchivedDeviceError(f"{device.device_id}는 보관한 기기라 화분 값을 다시 계산하지 않아요.")
-    SensorReading.objects.filter(device_reading__device=device).delete()
-    channels = linked_channels(device)
-    if not channels:
+    return _rebuild_from(device, None)
+
+
+def _rebuild_from(device, since):
+    """since(포함) 이후 원시값의 화분 값을 지우고 다시 만든다. since가 None이면 전부."""
+    old = SensorReading.objects.filter(device_reading__device=device)
+    readings = DeviceReading.objects.filter(device=device)
+    if since is not None:
+        old = old.filter(device_reading__time__gte=since)
+        readings = readings.filter(time__gte=since)
+    old.delete()
+    cmap = ChannelMap.load(device)
+    if not cmap:
         return 0
     rules = Rules.from_settings()
     total = 0
     batch = []
-    for reading in DeviceReading.objects.filter(device=device).order_by("time").iterator(chunk_size=CHUNK):
-        batch.extend(plant_readings_for(reading, channels, rules))
+    for reading in readings.order_by("time").iterator(chunk_size=CHUNK):
+        batch.extend(plant_readings_for(reading, cmap.at(reading.time), rules))
         if len(batch) >= CHUNK:
             SensorReading.objects.bulk_create(batch)
             total += len(batch)
             batch = []
     SensorReading.objects.bulk_create(batch)
     return total + len(batch)
+
+
+class SplitError(Exception):
+    """split_channel을 할 수 없는 상태(명령에 그대로 보여 줄 문장)."""
+
+
+@dataclass
+class SplitResult:
+    from_plant: object = None
+    to_plant: object = None
+    already: bool = False  # 이미 같은 시각으로 나눠져 있어 바꾼 것이 없음
+    from_after_before: int = 0  # 나누기 전 옛 화분의 at 이후 값(옮길 값)
+    from_after_after: int = 0  # 나눈 뒤 옛 화분의 at 이후 값(0이어야 함)
+    from_before_kept: int = 0  # 옛 화분의 at 이전 값(그대로 남음)
+    to_before: int = 0
+    to_after: int = 0
+    alerts_resolved: int = 0
+    diaries_moved: int = 0
+    diary_plant_changed: bool = False
+
+
+def _device_count(device, plant_id, **time_filter):
+    if plant_id is None:
+        return 0
+    return SensorReading.objects.filter(device_reading__device=device, plant_id=plant_id, **time_filter).count()
+
+
+@transaction.atomic
+def split_channel(device, channel, to_plant, at, now=None):
+    """센서를 다른 화분으로 옮겨 꽂은 경우: channel의 at 이전 값은 지금 화분에 두고, at 이후 값은 to_plant로 옮긴다.
+
+    - 지금 연결을 at에 끝나는 구간으로 남기고 채널을 to_plant에 연결한 뒤, at 이후 원시값만 다시 계산한다.
+    - 화면에서 먼저 to_plant를 연결했다면(연결한 시각이 경계) 경계를 at으로 옮긴다.
+    - 일기 화분이 옛 화분이면 to_plant로, at 날짜(서울) 이후 LCD 일기도 to_plant로 옮긴다.
+    - 옛 화분의 열린 알림(물·빛·센서)은 해결로 표시한다(기록은 옛 화분에 그대로). 새 알림·메일은 만들지 않는다.
+    - 다시 실행해도 결과가 같다(이미 나눠져 있으면 already=True, 바꾸는 것 없음).
+    """
+    from alerts.models import AlertLog
+    from companion.models import DeviceDiary
+
+    now = now or timezone.now()
+    if device.archived_at is not None:
+        raise SplitError(f"{device.device_id}는 보관한 기기라 나눌 수 없어요.")
+    if to_plant.owner_id != device.owner_id:
+        raise SplitError("기기 주인의 화분으로만 옮길 수 있어요.")
+    if at > now:
+        raise SplitError("나누는 시각이 아직 오지 않았어요.")
+    other = DeviceChannel.objects.filter(plant=to_plant).exclude(device=device, channel=channel).select_related("device").first()
+    if other is not None:
+        raise SplitError(f"옮길 화분이 이미 {other.device.device_id}의 soil{other.channel}에 연결돼 있어요.")
+
+    link, _ = DeviceChannel.objects.select_for_update().get_or_create(device=device, channel=channel)
+    boundary = period_boundary(device, channel)
+    result = SplitResult(to_plant=to_plant)
+    last = None
+
+    if link.plant_id == to_plant.pk:
+        # 이미 to_plant가 지금 연결 — 경계를 at으로 맞춘다.
+        last = ChannelPeriod.objects.filter(device=device, channel=channel).order_by("-ends_at").first()
+        if last is None:
+            raise SplitError(f"soil{channel}은 처음부터 이 화분에 연결돼 있어서 나눌 이전 화분이 없어요.")
+        if last.plant_id is None:
+            raise SplitError(
+                f"soil{channel}은 이 화분을 연결하기 전에 연결이 풀려 있던 기간이 있어요. 관리자 화면의 채널 연결 기록을 확인해 주세요."
+            )
+        from_plant_id = last.plant_id
+        changed = last.ends_at != at
+        if changed and last.starts_at is not None and at <= last.starts_at:
+            raise SplitError("나누는 시각이 이전 화분을 연결한 시각보다 앞이에요.")
+        since = min(at, last.ends_at)
+    else:
+        from_plant_id = link.plant_id
+        if from_plant_id is None:
+            raise SplitError(f"soil{channel}에 연결된 화분이 없어요.")
+        if boundary is not None and at <= boundary:
+            raise SplitError("나누는 시각이 지금 화분을 연결한 시각보다 앞이에요.")
+        changed = True
+        since = at
+
+    result.from_plant = type(to_plant).objects.filter(pk=from_plant_id).first()
+    result.from_after_before = _device_count(device, from_plant_id, device_reading__time__gte=at)
+    result.to_before = _device_count(device, to_plant.pk)
+
+    if changed:
+        if last is not None:
+            last.ends_at = at
+            last.save(update_fields=["ends_at"])
+        else:
+            ChannelPeriod.objects.create(device=device, channel=channel, plant_id=from_plant_id, starts_at=boundary, ends_at=at)
+            link.plant = to_plant
+            link.save(update_fields=["plant"])
+        _rebuild_from(device, since)
+
+    if device.diary_plant_id == from_plant_id:
+        device.diary_plant = to_plant
+        device.save(update_fields=["diary_plant"])
+        result.diary_plant_changed = True
+    result.diaries_moved = DeviceDiary.objects.filter(
+        device=device, plant_id=from_plant_id, date__gte=timezone.localdate(at)
+    ).update(plant=to_plant)
+    if not DeviceChannel.objects.filter(plant_id=from_plant_id).exists():
+        result.alerts_resolved = (
+            AlertLog.objects.filter(plant_id=from_plant_id, resolved_at__isnull=True).exclude(kind="summary").update(resolved_at=now)
+        )
+
+    result.from_after_after = _device_count(device, from_plant_id, device_reading__time__gte=at)
+    result.from_before_kept = _device_count(device, from_plant_id, device_reading__time__lt=at)
+    result.to_after = _device_count(device, to_plant.pk)
+    result.already = not (changed or result.diary_plant_changed or result.diaries_moved or result.alerts_resolved)
+    return result

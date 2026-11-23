@@ -279,4 +279,7 @@ class PlantDeleteDeviceTests(TestCase):
         c = Plant.objects.create(owner=self.me, slot="C", crop=self.tomato, name="토리")
         self.client.post(f"/devices/{self.device.pk}/channels/", {"ch1": c.pk, "ch2": self.b.pk, "ch3": "", "ch4": ""})
         self.assertEqual(DeviceChannel.objects.get(channel=1).plant_id, c.pk)
-        self.assertEqual(SensorReading.objects.filter(plant=c).count(), 3)  # 기기 원시값에서 다시 계산
+        # 지운 화분 시절 값은 새 화분으로 넘어가지 않는다(연결 기록). 연결한 뒤 값부터 들어감.
+        self.assertEqual(SensorReading.objects.filter(plant=c).count(), 0)
+        save_rows(self.device, [(0, device_row(timezone.now() + timedelta(minutes=1)))])
+        self.assertEqual(SensorReading.objects.filter(plant=c).count(), 1)

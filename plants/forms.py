@@ -1,6 +1,7 @@
 """화분 이름·등록·수정 폼. 이름 규칙(앞뒤 공백 제거 후 1~12자)은 여기 한 곳에서 검사한다."""
 
 from django import forms
+from django.utils import timezone
 
 from .models import DEVICE_NAME_MAX, PLANT_NAME_MAX, TASK_TITLE_MAX, DeviceChannel, Plant, Task, selectable_crops
 from .text import josa
@@ -162,12 +163,17 @@ class DeviceChannelForm(forms.Form):
         return cleaned
 
     def save(self):
-        """연결을 저장한다. 바뀐 게 있으면 True."""
+        """연결을 저장한다. 바뀐 게 있으면 True.
+        바뀐 채널은 지금까지의 연결을 기록으로 남겨서(record_link_change) 지난 값은 그때 화분에 그대로 둔다."""
+        from .devices import record_link_change
+
         changed = False
+        now = timezone.now()
         for channel, _ in DeviceChannel.CHANNELS:
             plant = self.cleaned_data.get(f"ch{channel}")
             link, _ = DeviceChannel.objects.get_or_create(device=self.device, channel=channel)
             if link.plant_id != (plant.pk if plant else None):
+                record_link_change(self.device, channel, link.plant_id, now)
                 link.plant = plant
                 link.save(update_fields=["plant"])
                 changed = True

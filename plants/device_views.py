@@ -208,11 +208,11 @@ def device_channels(request, pk):
         return redirect("plants:device", pk=device.pk)
     with transaction.atomic():
         changed = form.save()
-        made = rebuild_device(device) if changed else None
         if changed:
+            rebuild_device(device)  # 연결 기록(ChannelPeriod)대로 다시 계산 — 지난 구간 값은 그대로
             release_unlinked_sensor_alerts(device.owner)  # 연결을 푼 화분의 열린 센서 점검 알림 정리(기록은 남김)
     if changed:
-        messages.success(request, f"채널 연결을 저장하고 이 기기에서 받은 값으로 화분 측정값을 다시 계산했어요({made:,}행).")
+        messages.success(request, "채널 연결을 저장했어요. 지금부터 받는 값은 새로 연결한 화분에 들어가고, 지난 값은 그때 연결돼 있던 화분에 그대로 남아요.")
     else:
         messages.info(request, "바뀐 연결이 없어요.")
     return redirect("plants:device", pk=device.pk)

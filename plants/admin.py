@@ -1,11 +1,12 @@
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.forms.models import BaseInlineFormSet
+from django.utils import timezone
 
 from alerts.services import release_unlinked_sensor_alerts
 
-from .devices import ArchivedDeviceError, rebuild_device
-from .models import Crop, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, TodoCheck
+from .devices import ArchivedDeviceError, rebuild_device, record_link_change
+from .models import ChannelPeriod, Crop, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, TodoCheck
 
 
 @admin.register(Crop)
@@ -72,9 +73,21 @@ class SensorDeviceAdmin(admin.ModelAdmin):
             return "보관함(키 무효)"
         return f"발급됨({obj.key_prefix}…)" if obj.has_key else "없음 — 내 기기 화면에서 발급"
 
+    def save_model(self, request, obj, form, change):
+        # 바뀌기 전 연결(save_related에서 연결 기록을 남길 때 쓴다)
+        self._links_before = dict(DeviceChannel.objects.filter(device=obj).values_list("channel", "plant_id")) if obj.pk else {}
+        super().save_model(request, obj, form, change)
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         if any(fs.has_changed() for fs in formsets):
+            device = form.instance
+            before = getattr(self, "_links_before", {})
+            after = dict(DeviceChannel.objects.filter(device=device).values_list("channel", "plant_id"))
+            now = timezone.now()
+            for channel, _ in DeviceChannel.CHANNELS:
+                if before.get(channel) != after.get(channel):
+                    record_link_change(device, channel, before.get(channel), now)
             try:
                 made = rebuild_device(form.instance)
             except ArchivedDeviceError as exc:
@@ -82,6 +95,20 @@ class SensorDeviceAdmin(admin.ModelAdmin):
                 return
             release_unlinked_sensor_alerts(form.instance.owner)
             self.message_user(request, f"채널 연결이 바뀌어 화분 측정값을 다시 계산했어요({made}행).", messages.INFO)
+
+
+@admin.register(ChannelPeriod)
+class ChannelPeriodAdmin(admin.ModelAdmin):
+    """채널 연결 기록. 지난 구간의 화분이 바뀌면 rebuild_device_readings로 다시 계산해야 해서 읽기만 한다."""
+
+    list_display = ["device", "channel", "plant", "starts_at", "ends_at"]
+    list_filter = ["device"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(DeviceReading)

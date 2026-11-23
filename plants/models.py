@@ -264,6 +264,33 @@ class DeviceChannel(models.Model):
             raise ValidationError({"plant": "이 화분은 다른 기기의 채널에 이미 연결돼 있어요."})
 
 
+class ChannelPeriod(models.Model):
+    """채널의 지난 연결 구간: [starts_at, ends_at) 동안 이 채널 값은 plant로 들어갔다.
+
+    지금 연결(DeviceChannel)은 이 채널의 마지막 ends_at부터(구간이 하나도 없으면 처음부터) 적용된다.
+    연결을 바꿀 때(내 기기 화면·관리자·화분 삭제·split_channel) 바뀌기 전 연결을 여기에 남겨서,
+    다시 계산(rebuild)해도 지난 값이 새 화분으로 옮겨 가지 않는다.
+    plant가 비어 있는 구간 = 그동안 연결된 화분이 없었음(값을 만들지 않음).
+    """
+
+    device = models.ForeignKey(SensorDevice, on_delete=models.CASCADE, related_name="channel_periods", verbose_name="기기")
+    channel = models.PositiveSmallIntegerField("채널", choices=DeviceChannel.CHANNELS)
+    plant = models.ForeignKey(
+        Plant, on_delete=models.SET_NULL, null=True, blank=True, related_name="channel_periods", verbose_name="화분"
+    )
+    starts_at = models.DateTimeField("시작", null=True, blank=True)  # 비어 있으면 처음부터
+    ends_at = models.DateTimeField("끝(이 시각부터는 다음 연결)")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["device", "channel", "ends_at"]
+        constraints = [models.UniqueConstraint(fields=["device", "channel", "ends_at"], name="unique_channel_period_end")]
+        verbose_name = verbose_name_plural = "채널 연결 기록"
+
+    def __str__(self):
+        return f"{self.device} soil{self.channel} ~{timezone.localtime(self.ends_at):%Y-%m-%d %H:%M}"
+
+
 class DeviceReading(models.Model):
     """기기가 보낸 원시값 한 행. 값이 빈 행(note=no_data)도 그대로 남긴다."""
 
