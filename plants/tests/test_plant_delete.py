@@ -143,8 +143,11 @@ class PlantDeleteTests(TestCase):
 
     def test_counts_match_what_is_actually_deleted(self):
         self.fill(self.a)
+        from advisor.models import TalkMessage
+
+        TalkMessage.objects.create(owner=self.me, plant=self.a, role="user", content="오늘 기분 어때?")
         counts = plant_delete_counts(self.a)
-        self.assertEqual(counts, {"readings": 2, "diary": 2, "alerts": 1, "photos": 1, "tasks": 1, "chats": 2, "plant_diaries": 0})
+        self.assertEqual(counts, {"readings": 2, "diary": 2, "alerts": 1, "photos": 1, "tasks": 1, "chats": 2, "talks": 1, "plant_diaries": 0})
         collector = Collector(using="default")
         collector.collect([self.a])
         cascaded = {model._meta.label: len(objs) for model, objs in collector.data.items()}
@@ -154,10 +157,11 @@ class PlantDeleteTests(TestCase):
         self.assertEqual(cascaded["plants.PlantPhoto"], counts["photos"])
         self.assertEqual(cascaded["alerts.AlertLog"], counts["alerts"])
         self.assertEqual(cascaded["advisor.ChatMessage"], counts["chats"])
-        totals = {m: m.objects.count() for m in (SensorReading, DiaryEntry, AlertLog, PlantPhoto, Task, ChatMessage)}
+        self.assertEqual(cascaded["advisor.TalkMessage"], counts["talks"])
+        totals = {m: m.objects.count() for m in (SensorReading, DiaryEntry, AlertLog, PlantPhoto, Task, ChatMessage, TalkMessage)}
         self.delete(self.a)
         gone = {m.__name__: totals[m] - m.objects.count() for m in totals}
-        self.assertEqual(gone, {"SensorReading": 2, "DiaryEntry": 2, "AlertLog": 1, "PlantPhoto": 1, "Task": 1, "ChatMessage": 2})
+        self.assertEqual(gone, {"SensorReading": 2, "DiaryEntry": 2, "AlertLog": 1, "PlantPhoto": 1, "Task": 1, "ChatMessage": 2, "TalkMessage": 1})
 
     def test_panel_shows_counts_and_warning(self):
         self.fill(self.a)

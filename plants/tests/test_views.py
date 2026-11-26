@@ -165,7 +165,7 @@ class DemoScreensTests(TestCase):
             res = self.client.get(url)
             self.assertEqual(res.status_code, 200, url)
         res = self.client.get("/home/")
-        self.assertContains(res, "안녕, demo!")
+        self.assertContains(res, "오늘의 요약")
         self.assertContains(res, "토순에 물 주기")
         self.assertContains(res, "토리를 밝은 곳으로 옮기기")
 

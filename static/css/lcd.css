@@ -80,3 +80,9 @@
   max-width: none;
   max-height: calc(100vh - 24px);
 }
+
+/* 홈 첫 줄(오늘의 요약 · 식물과 대화)은 LCD에서도 나란히. 대화 기록은 높이를 줄여 스크롤 */
+.is-lcd .home-summary .summary-chars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.is-lcd .talk .chat-log { max-height: 150px; }
+.is-lcd .talk .chat-privacy { font-size: 11px; }
+.is-lcd .counsel-jump { display: none; }

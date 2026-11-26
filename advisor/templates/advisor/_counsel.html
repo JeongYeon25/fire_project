@@ -1,7 +1,13 @@
 {% load plant_ui %}
-{# 홈 화면의 식물 상담소. 화분을 고르면 그 화분의 대화가 보인다(화분별 기록). 글은 모두 자동 이스케이프, JS는 textContent만. #}
+{% comment %} 홈 화면의 식물 상담소. 화분을 고르면 그 화분의 대화가 보인다(화분별 기록). 글은 모두 자동 이스케이프, JS는 textContent만.
+   fold=True면 평소 접힌 창(<details>)으로 그린다. counsel_open(?ask=로 들어옴)이면 펼친 채로. 내용은 같다. {% endcomment %}
+{% if fold %}
+<details class="win win--teal span-2 counsel win-fold" id="plant-counsel" {% if counsel_open %}open{% endif %}>
+  <summary class="win-title win-fold__bar"><h2 id="counsel-title">식물 상담소</h2></summary>
+{% else %}
 <section class="win win--teal span-2 counsel" id="plant-counsel" aria-labelledby="counsel-title">
   <h2 id="counsel-title">식물 상담소</h2>
+{% endif %}
   {% if not rows %}
   <div class="empty-cta">
     {% pixel "envelope" 28 "" %}
@@ -11,7 +17,7 @@
   {% elif not chat.enabled %}
   <p class="chat-off">{{ chat.disabled_text }}</p>
   {% else %}
-  <div class="chat" data-chat data-store-key="plantChat.{{ user.pk }}" data-from-url="{% if request.GET.ask %}1{% endif %}">
+  <div class="chat" data-chat data-radios="#plant-counsel .counsel-plants input" data-store-key="plantChat.{{ user.pk }}" data-from-url="{% if request.GET.ask %}1{% endif %}">
     <div class="counsel-plants" role="radiogroup" aria-label="상담할 화분">
       {% for row in rows %}
       <label class="counsel-plant">
@@ -62,4 +68,4 @@
     </div>
   </div>
   {% endif %}
-</section>
+{% if fold %}</details>{% else %}</section>{% endif %}

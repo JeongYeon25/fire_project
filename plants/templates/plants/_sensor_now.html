@@ -1,0 +1,33 @@
+{% load plant_ui %}
+{# 지금 센서 값. fold=True면 평소 접힌 창(<details>)으로 그린다. 내용은 같다. #}
+{% if fold %}
+<details class="win win--blue span-2 win-fold" id="sensor-now">
+  <summary class="win-title win-fold__bar"><h2 id="sensor-title">지금 센서 값</h2></summary>
+{% else %}
+<section class="win win--blue span-2" id="sensor-now" aria-labelledby="sensor-title">
+  <h2 id="sensor-title">지금 센서 값</h2>
+{% endif %}
+  {% if any_connected %}
+  <div class="sensor-tiles">
+    {% for tile in sensor_tiles %}
+    <a class="sensor-tile" href="{% url 'plants:graph' %}?metric={{ tile.key }}" aria-label="{{ tile.label }} 그래프 보기">
+      <span class="sensor-tile__head">{% pixel tile.icon 24 "" %}{{ tile.label }} <span class="muted small">{{ tile.unit }}</span></span>
+      <span class="sensor-tile__values">
+        {% for v in tile.values %}
+        <span><span class="dot" style="--c: {{ v.plant.color }}"></span><span class="sensor-tile__name">{{ v.plant.title }}</span>
+          {% if v.status.state == "nodata" %}<small class="muted">연결 전</small>{% elif v.status.state == "offline" %}<small class="muted">끊김</small>{% else %}<b>{{ v.value|num:tile.digits }}</b>{% endif %}
+        </span>
+        {% endfor %}
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-cta">
+    {% pixel "drop" 28 "" %}
+    <p>아직 센서 값이 없어요. 센서를 연결하면 흙 촉촉함·햇빛·온도·공기 촉촉함이 여기에 보여요.</p>
+    {% if first_waiting %}<a class="btn btn--small" href="{% url 'plants:list' %}?open={{ first_waiting.pk }}">센서 연결하기</a>
+    {% else %}<a class="btn btn--small" href="{% url 'plants:list' %}?add=1">새 식물 추가</a>{% endif %}
+  </div>
+  {% endif %}
+{% if fold %}</details>{% else %}</section>{% endif %}

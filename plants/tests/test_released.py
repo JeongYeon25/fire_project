@@ -5,6 +5,7 @@
 - 다시 연결하면 보통 기기 화분(1시간 기준)으로 돌아간다.
 """
 
+import time
 from datetime import timedelta
 from io import StringIO
 
@@ -138,7 +139,9 @@ class ReleasedPlantTests(TestCase):
         self.sensors()
         self.assertTrue(self.open_sensor(self.a).exists())
         self.assertIn("[심어스] 토토가 센서 연결을 확인해 주세요", [m.subject for m in mail.outbox])
-        self.send_rows([0])  # 값이 다시 오면 해결·정상
+        # 값이 다시 오면 해결·정상. 연결은 다시 연결한 때부터라, 초 단위로 보내는 행이 그보다 앞서지 않게 1초 넘게 기다린다.
+        time.sleep(1.1)
+        self.send_rows([0])
         self.sensors()
         self.assertFalse(self.open_sensor(self.a).exists())
         self.assertEqual(plant_status(self.a).state, OK)

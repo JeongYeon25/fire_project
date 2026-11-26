@@ -213,6 +213,17 @@ CHAT_QUESTION_MAX = 200  # 질문 글자 수
 CHAT_HISTORY_SHOWN = 10  # 화면에 보여 줄 최근 대화 수
 CHAT_HISTORY_PAIRS = 2  # 이어지는 질문을 위해 함께 보내는 직전 대화(질문+답) 쌍
 
+# 식물과 대화(홈 화면, advisor/talk.py). 식물 말투 놀이 — 상담소와 횟수를 따로 센다. LLM 설정은 상담소와 같이 쓴다.
+# 하루(서울 날짜) 한도는 기본으로 켜 둔다. 0이면 제한 없음. 답을 받지 못한 말도 센다.
+TALK_DAILY_LIMIT = env_int("TALK_DAILY_LIMIT", 30)  # 사용자당
+TALK_GLOBAL_DAILY_LIMIT = env_int("TALK_GLOBAL_DAILY_LIMIT", 300)  # 서비스 전체
+TALK_INPUT_MAX = 100  # 사용자가 보내는 말 글자 수
+TALK_REPLY_MAX = 200  # 식물 답 글자 수(넘으면 문장 끝에서 자른다)
+TALK_HISTORY_SHOWN = 10  # 화면에 보여 줄 최근 대화 수
+TALK_HISTORY_PAIRS = 3  # 함께 보내는 직전 대화(말+답) 쌍
+# 출력 한도(추론 토큰 포함). 답은 한두 문장이지만 추론 모델이 생각하는 몫까지 넉넉히 둔다.
+TALK_MAX_OUTPUT_TOKENS = env_int("TALK_MAX_OUTPUT_TOKENS", 600)
+
 # Pi LCD 화면용 식물 일기(companion 앱). LLM 설정(회사·키·모델)은 위 상담소와 같이 쓴다.
 DIARY_HOUR = env_int("DIARY_HOUR", 21)  # 매일 이 시각(서울) 이후 scheduler가 오늘 일기를 만든다
 DIARY_DAILY_CALL_LIMIT = env_int("DIARY_DAILY_CALL_LIMIT", 4)  # 기기 하나의 하루 LLM 호출 상한(재요청 포함)

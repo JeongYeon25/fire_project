@@ -8,10 +8,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/layout.css' %}?v=4">
-  <link rel="stylesheet" href="{% static 'css/components.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'css/components.css' %}?v=6">
   <link rel="stylesheet" href="{% static 'css/pages.css' %}">
   <link rel="stylesheet" href="{% static 'css/desktop.css' %}">
-  {% if lcd_mode %}<link rel="stylesheet" href="{% static 'css/lcd.css' %}">{% endif %}
+  {% if lcd_mode %}<link rel="stylesheet" href="{% static 'css/lcd.css' %}?v=2">{% endif %}
 </head>
 <body{% if lcd_mode %} class="is-lcd"{% endif %}>
 {% block body %}{% endblock %}

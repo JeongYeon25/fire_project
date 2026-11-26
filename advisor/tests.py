@@ -555,7 +555,9 @@ class CounselHomeTests(ChatTestCase):
         self.assertNotContains(res, "data-chat")
 
     def test_summary_has_jump_link(self):
-        self.assertContains(self.client.get("/home/"), '<a class="link-more" href="#plant-counsel">식물 상담소 바로가기 ›</a>', html=True)
+        self.assertContains(
+            self.client.get("/home/"), '<a class="link-more" href="#plant-counsel" data-open-fold>식물 상담소 바로가기 ›</a>', html=True
+        )
 
     def test_old_wording_gone(self):
         pages = [self.client.get("/home/"), self.client.get(f"/plants/{self.plant.pk}/panel/")]

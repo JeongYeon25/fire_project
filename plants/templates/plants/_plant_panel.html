@@ -144,12 +144,13 @@
       <li>사진 <b>{{ delete_counts.photos }}</b>장</li>
       <li>할 일 <b>{{ delete_counts.tasks }}</b>개</li>
       <li>상담 기록 <b>{{ delete_counts.chats }}</b>개</li>
+      {% if delete_counts.talks %}<li>식물과 나눈 대화 <b>{{ delete_counts.talks }}</b>개</li>{% endif %}
       {% if delete_counts.plant_diaries %}<li>식물이 쓴 일기 <b>{{ delete_counts.plant_diaries }}</b>개</li>{% endif %}
     </ul>
     {% if delete_channels %}
       <p class="small muted">연결된 센서 채널({% for ch in delete_channels %}{{ ch.device.title }} soil{{ ch.channel }}{% if not forloop.last %}, {% endif %}{% endfor %})은 연결이 풀려요. 기기가 보낸 원래 값은 기기에 그대로 남아요.</p>
     {% endif %}
-    <form method="post" action="{% url 'plants:delete' plant.pk %}" data-confirm="{{ plant.title|josa:"을,를" }} 정말 지울까요? 센서 기록·일기·알림·사진·할 일·상담 기록이 함께 지워지고, 지운 데이터는 되돌릴 수 없어요.">
+    <form method="post" action="{% url 'plants:delete' plant.pk %}" data-confirm="{{ plant.title|josa:"을,를" }} 정말 지울까요? 센서 기록·일기·알림·사진·할 일·상담 기록·식물과 나눈 대화가 함께 지워지고, 지운 데이터는 되돌릴 수 없어요.">
       {% csrf_token %}
       <button type="submit" class="btn btn--small btn--danger">이 화분 삭제하기</button>
     </form>

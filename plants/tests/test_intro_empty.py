@@ -105,7 +105,7 @@ class EmptyStateTests(TestCase):
         self.assertNotContains(home, "모든 화분이 건강해요")
         self.assertNotContains(home, "건강해요")
         self.assertNotContains(home, "목이 말라요")
-        self.assertContains(home, "아직 센서가 연결되지 않은 화분이 <b>1개</b>", html=False)
+        self.assertContains(home, "센서 연결 전 <b>1개</b>", html=False)
         self.assertContains(home, f"/plants/?open={self.plant.pk}")
         self.assertContains(home, "센서 연결하기")
         self.assertContains(home, "아직 센서 값이 없어요")
@@ -160,7 +160,7 @@ class EmptyStateTests(TestCase):
         self.assertEqual((status.state, status.label), (OFFLINE, "센서 연결 끊김"))
         self.assertFalse(status.has_problem)  # 오래된 값으로 물 부족을 판정하지 않는다
         home = self.client.get("/home/")
-        self.assertContains(home, "센서 연결이 끊긴 화분이 <b>1개</b>", html=False)
+        self.assertContains(home, "센서 끊김 <b>1개</b>", html=False)
         self.assertNotContains(home, "바질이에 물 주기")  # 자동 할 일도 안 생긴다
         panel = self.client.get(f"/plants/{self.plant.pk}/panel/")
         self.assertContains(panel, "마지막 측정")

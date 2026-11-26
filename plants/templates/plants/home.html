@@ -11,9 +11,9 @@
 {% if not request.user.email and not request.session.email_prompt_later %}{% include "partials/email_prompt.html" with later=True %}{% endif %}
 
 <div class="grid home-grid">
-  <section class="win win--orange span-2" aria-labelledby="summary-title">
+  {# 첫 줄: 왼쪽 오늘의 요약(화분 카드 = 대화할 화분 고르기), 오른쪽 식물과 대화 #}
+  <section class="win win--orange home-summary" aria-labelledby="summary-title">
     <h2 id="summary-title">오늘의 요약</h2>
-    <p class="summary-hello">안녕, {{ my_profile.nickname }}! 오늘의 {{ my_profile.crop.name|default:"식물" }} 상태예요</p>
     {% if not rows %}
       <div class="empty-cta">
         <p>아직 화분이 없어요. 키울 식물을 등록하면 상태를 알려 드려요.</p>
@@ -21,27 +21,46 @@
       </div>
     {% else %}
       <p class="summary-count">
-        {% if problem_count %}돌봐 줄 화분이 <b>{{ problem_count }}개</b> 있어요.{% endif %}
-        {% if nodata_plants %}{% if problem_count %} · {% endif %}아직 센서가 연결되지 않은 화분이 <b>{{ nodata_plants|length }}개</b> 있어요.{% endif %}
-        {% if offline_plants %}{% if problem_count or nodata_plants %} · {% endif %}센서 연결이 끊긴 화분이 <b>{{ offline_plants|length }}개</b> 있어요.{% endif %}
+        {% if problem_count %}돌봐 줄 화분 <b>{{ problem_count }}개</b>{% endif %}
+        {% if nodata_plants %}{% if problem_count %} · {% endif %}센서 연결 전 <b>{{ nodata_plants|length }}개</b>{% endif %}
+        {% if offline_plants %}{% if problem_count or nodata_plants %} · {% endif %}센서 끊김 <b>{{ offline_plants|length }}개</b>{% endif %}
         {% if not problem_count and not nodata_plants and not offline_plants %}모든 화분이 건강해요.{% endif %}
       </p>
-      {% if first_waiting %}
-      <p class="summary-action"><a class="btn btn--small" href="{% url 'plants:list' %}?open={{ first_waiting.pk }}">{% if nodata_plants %}센서 연결하기{% else %}센서 확인하기{% endif %}</a></p>
+      {% if no_sensor_yet and first_waiting %}
+      <p class="summary-action"><a class="btn btn--small" href="{% url 'plants:list' %}?open={{ first_waiting.pk }}">센서 연결하기</a></p>
       {% endif %}
-      <div class="summary-chars">
+      <div class="summary-chars"{% if talk.enabled %} role="radiogroup" aria-label="대화할 화분"{% endif %}>
         {% for row in rows %}
-        <a class="summary-char" href="{% url 'plants:list' %}?open={{ row.plant.pk }}">
-          <span class="frame frame--{{ row.status.state }}{% if row.status.is_waiting %} is-waiting{% endif %}">{% crop_character row.plant.crop row.status.character_state 64 row.plant.short_name %}</span>
-          <span class="summary-char__name"><b>{{ row.plant.short_name }}</b> <span class="tag tag--slot">{{ row.plant.slot }}</span></span>
-          <span class="state-chip state-chip--{{ row.status.state }}">{{ row.status.label }}</span>
-        </a>
+        <div class="summary-char">
+          {% if talk.enabled %}
+          <label class="summary-char__pick">
+            <input type="radio" name="talk-plant" value="{{ row.plant.pk }}"
+                   data-history-url="{% url 'advisor:talk_history' row.plant.pk %}"
+                   data-ask-url="{% url 'advisor:talk_ask' row.plant.pk %}"
+                   data-clear-url="{% url 'advisor:talk_clear' row.plant.pk %}"
+                   data-speaker="{{ row.plant.short_name }}"{% if row.status.is_waiting %} data-waiting="1"{% endif %}
+                   {% if row.plant.pk == talk_row.plant.pk %}checked{% endif %}>
+          {% else %}
+          <a class="summary-char__pick" href="{% url 'plants:list' %}?open={{ row.plant.pk }}">
+          {% endif %}
+            <span class="frame frame--{{ row.status.state }}{% if row.status.is_waiting %} is-waiting{% endif %}">{% crop_character row.plant.crop row.status.character_state 48 row.plant.short_name %}</span>
+            <span class="summary-char__name"><b>{{ row.plant.short_name }}</b> <span class="tag tag--slot">{{ row.plant.slot }}</span></span>
+            <span class="state-chip state-chip--{{ row.status.state }}">{{ row.status.label }}</span>
+          {% if talk.enabled %}</label>{% else %}</a>{% endif %}
+          <span class="summary-char__links">
+            {% if row.status.state == "nodata" and not no_sensor_yet %}<a href="{% url 'plants:list' %}?open={{ row.plant.pk }}">센서 연결 ›</a>{% endif %}
+            {% if talk.enabled %}<a href="{% url 'plants:list' %}?open={{ row.plant.pk }}" aria-label="{{ row.plant.short_name }} 자세히 보기">자세히 ›</a>{% endif %}
+          </span>
+        </div>
         {% endfor %}
       </div>
     {% endif %}
-    <p class="counsel-jump"><a class="link-more" href="#plant-counsel">식물 상담소 바로가기 ›</a></p>
+    <p class="counsel-jump"><a class="link-more" href="#plant-counsel" data-open-fold>식물 상담소 바로가기 ›</a></p>
   </section>
 
+  {% include "advisor/_talk.html" %}
+
+  {# 둘째 줄: 오늘 할 일 · 최근 알림 #}
   <section class="win win--green" aria-labelledby="todo-title">
     <h2 id="todo-title">오늘 할 일</h2>
     {% if todos or today_tasks or overdue_tasks %}
@@ -79,41 +98,17 @@
     </ul>
     <div class="win-foot"><a class="link-more" href="{% url 'alerts:settings' %}">알림 전체 보기 ›</a></div>
     {% else %}
-    {% include "partials/empty_alerts.html" %}
+    {# 센서 연결하기 큰 버튼은 연결된 화분이 하나도 없을 때만(그 외에는 요약 카드의 작은 링크) #}
+    {% if no_sensor_yet %}{% include "partials/empty_alerts.html" %}{% else %}{% include "partials/empty_alerts.html" with first_waiting=None %}{% endif %}
     {% endif %}
   </section>
 
-  {% include "advisor/_counsel.html" %}
-
-  <section class="win win--blue span-2" aria-labelledby="sensor-title">
-    <h2 id="sensor-title">지금 센서 값</h2>
-    {% if any_connected %}
-    <div class="sensor-tiles">
-      {% for tile in sensor_tiles %}
-      <a class="sensor-tile" href="{% url 'plants:graph' %}?metric={{ tile.key }}" aria-label="{{ tile.label }} 그래프 보기">
-        <span class="sensor-tile__head">{% pixel tile.icon 24 "" %}{{ tile.label }} <span class="muted small">{{ tile.unit }}</span></span>
-        <span class="sensor-tile__values">
-          {% for v in tile.values %}
-          <span><span class="dot" style="--c: {{ v.plant.color }}"></span><span class="sensor-tile__name">{{ v.plant.title }}</span>
-            {% if v.status.state == "nodata" %}<small class="muted">연결 전</small>{% elif v.status.state == "offline" %}<small class="muted">끊김</small>{% else %}<b>{{ v.value|num:tile.digits }}</b>{% endif %}
-          </span>
-          {% endfor %}
-        </span>
-      </a>
-      {% endfor %}
-    </div>
-    {% else %}
-    <div class="empty-cta">
-      {% pixel "drop" 28 "" %}
-      <p>아직 센서 값이 없어요. 센서를 연결하면 흙 촉촉함·햇빛·온도·공기 촉촉함이 여기에 보여요.</p>
-      {% if first_waiting %}<a class="btn btn--small" href="{% url 'plants:list' %}?open={{ first_waiting.pk }}">센서 연결하기</a>
-      {% else %}<a class="btn btn--small" href="{% url 'plants:list' %}?add=1">새 식물 추가</a>{% endif %}
-    </div>
-    {% endif %}
-  </section>
+  {# 셋째 줄: 평소 접어 두는 창 #}
+  {% include "advisor/_counsel.html" with fold=True %}
+  {% include "plants/_sensor_now.html" with fold=True %}
 </div>
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'js/todo.js' %}"></script>
-<script src="{% static 'js/advisor.js' %}?v=2"></script>
+<script src="{% static 'js/advisor.js' %}?v=3"></script>
 {% endblock %}

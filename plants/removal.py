@@ -1,6 +1,6 @@
 """화분 완전 삭제.
 
-함께 지우는 것: 센서 값(SensorReading), 사진(행 + 파일), 알림 기록, 식물 상담소 대화(모두 CASCADE),
+함께 지우는 것: 센서 값(SensorReading), 사진(행 + 파일), 알림 기록, 식물 상담소 대화·식물과 대화(모두 CASCADE),
 그리고 FK가 SET_NULL이라 저절로 지워지지 않는 일기·할 일·식물이 쓴 일기(LCD, companion), 자리(slot) 문자열로 묶인 자동 할 일 체크(TodoCheck).
 남기는 것: 기기 원시값(DeviceReading — 기기의 것), 하루 질문 수(ChatUsage — 사용자의 것).
 기기 채널은 FK가 SET_NULL이라 연결만 풀리고 채널 행은 남는다(지운 시각까지를 연결 기록 ChannelPeriod로 남김). 화분과 그 센서 알림이 함께 지워지므로
@@ -14,7 +14,7 @@ import os
 from django.db import transaction
 from django.utils import timezone
 
-from advisor.models import ChatMessage
+from advisor.models import ChatMessage, TalkMessage
 from companion.models import DeviceDiary
 from diary.models import DiaryEntry
 
@@ -38,6 +38,7 @@ def plant_delete_counts(plant):
         "photos": plant.photos.count(),
         "tasks": Task.objects.filter(owner_id=plant.owner_id, plant=plant).count(),
         "chats": ChatMessage.objects.filter(owner_id=plant.owner_id, plant=plant).count(),
+        "talks": TalkMessage.objects.filter(owner_id=plant.owner_id, plant=plant).count(),
         "plant_diaries": DeviceDiary.objects.filter(plant=plant).count(),
     }
 

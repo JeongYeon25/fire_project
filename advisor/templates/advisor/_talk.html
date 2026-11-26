@@ -1,0 +1,59 @@
+{% load plant_ui %}
+{% comment %} 홈 화면의 식물과 대화(식물 말투 놀이). 화분은 '오늘의 요약' 카드(input[name="talk-plant"])로 고른다. 화분별 기록.
+   글은 모두 자동 이스케이프, JS는 textContent만. 관리 조언은 식물 상담소가 맡는다. {% endcomment %}
+<section class="win win--purple talk" id="plant-talk" aria-labelledby="talk-title">
+  <h2 id="talk-title">식물과 대화</h2>
+  {% if not rows %}
+  <div class="empty-cta">
+    {% pixel "heart" 28 "" %}
+    <p>식물을 등록하면 그 식물과 이야기할 수 있어요.</p>
+    <a class="btn btn--small" href="{% url 'plants:list' %}?add=1">새 식물 추가</a>
+  </div>
+  {% elif not talk.enabled %}
+  <p class="chat-off">{{ talk.disabled_text }}</p>
+  {% else %}
+  <div class="chat chat--talk" data-chat data-radios=".summary-char__pick input" data-store-key="plantTalk.{{ user.pk }}"
+       data-from-url="{% if request.GET.talk %}1{% endif %}" data-suggest-fill data-word="말"
+       data-remaining-label="오늘 남은 대화" data-clear-confirm="이 화분과 나눈 대화를 모두 지울까요? 지운 대화는 되돌릴 수 없어요.">
+    <p class="talk-with">
+      <span class="talk-with__face{% if talk_row.status.is_waiting %} is-waiting{% endif %}" data-chat-face>{% crop_character talk_row.plant.crop talk_row.status.character_state 32 decorative=True %}</span>
+      <span class="muted small">대화 상대</span> <b data-chat-speaker-name>{{ talk_row.plant.short_name }}</b>
+      <span class="muted small">· 오늘의 요약에서 화분을 누르면 바뀌어요</span>
+    </p>
+
+    <p class="chat-note" data-chat-note {% if not talk.note %}hidden{% endif %}>{{ talk.note }}</p>
+
+    <ol class="chat-log" data-chat-log aria-live="polite" aria-label="식물과 나눈 대화">
+      {% for m in talk.messages %}
+      <li class="chat-msg chat-msg--{{ m.role }}{% if m.is_error %} chat-msg--error{% endif %}">
+        <span class="chat-msg__who">{% if m.role == "user" %}나{% else %}{{ talk_row.plant.short_name }}{% endif %} · {{ m.created_at|date:"n/j H:i" }}</span>
+        <p class="chat-msg__text">{{ m.content }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="talk-greeting" data-chat-empty {% if talk.messages %}hidden{% endif %}>
+      <span class="chat-msg__who" data-chat-greeting-who>{{ talk_row.plant.short_name }}</span>
+      <span data-chat-greeting>{{ talk.greeting }}</span>
+    </p>
+
+    <div class="chip-row chat-suggest" role="group" aria-label="추천 말 걸기(누르면 입력칸에 채워져요)" data-chat-suggestions {% if talk.messages %}hidden{% endif %}>
+      {% for q in talk.suggestions %}<button type="button" class="chip" data-chat-suggest>{{ q }}</button>{% endfor %}
+    </div>
+
+    <form class="chat-form" data-chat-form novalidate>
+      <label class="sr-only" for="talk-input">식물에게 할 말</label>
+      <textarea id="talk-input" name="question" rows="2" maxlength="{{ talk.max_len }}" placeholder="예: 오늘 기분 어때?" data-chat-input required></textarea>
+      <div class="chat-form__row">
+        <span class="small muted" data-chat-count>0/{{ talk.max_len }}</span>
+        <span class="small muted" data-chat-remaining {% if talk.remaining is None %}hidden{% endif %}>{% if talk.remaining is not None %}오늘 남은 대화 {{ talk.remaining }}회{% endif %}</span>
+        <button type="submit" class="btn btn--small" data-chat-send>말 걸기</button>
+      </div>
+      <p class="error" data-chat-error role="alert"></p>
+    </form>
+    <p class="chat-privacy">질문과 센서 요약이 AI 회사로 전송돼요. 식물 말투는 놀이이고 실제 관리 조언은 상담소를 이용하세요.</p>
+    <div class="chat-tools" {% if not talk.messages %}hidden{% endif %} data-chat-tools>
+      <button type="button" class="btn btn--ghost btn--small" data-chat-clear>대화 지우기</button>
+    </div>
+  </div>
+  {% endif %}
+</section>

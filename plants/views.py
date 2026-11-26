@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from accounts.decorators import app_view
 from advisor.services import panel_context as advisor_panel
 from advisor.services import pick_plant
+from advisor.talk import panel_context as talk_panel
 from alerts.models import AlertLog
 
 from . import tasks as task_service
@@ -82,10 +83,18 @@ def home(request):
     upcoming = list(task_service.upcoming(request.user))
     # 식물 상담소: 내 화분만 선택지. ?ask=<pk>(내 화분일 때만) → 돌봐 줄 화분 → 첫 화분
     counsel_row = pick_plant(rows, request.GET.get("ask"))
+    # 식물과 대화: 요약 카드로 고른다. ?talk=<pk>(내 화분일 때만) → 돌봐 줄 화분 → 첫 화분
+    talk_row = pick_plant(rows, request.GET.get("talk"))
     context = {
         "rows": rows,
         "counsel_row": counsel_row,
         "chat": advisor_panel(request.user, counsel_row["plant"], counsel_row["status"]) if counsel_row else None,
+        # 상담소·센서 값은 평소 접어 둔다. ?ask=로 들어오면(상세 팝업의 상담소 링크) 상담소를 펼친다.
+        "counsel_open": bool(request.GET.get("ask")),
+        "talk_row": talk_row,
+        "talk": talk_panel(request.user, talk_row["plant"], talk_row["status"]) if talk_row else None,
+        # 센서가 연결된 화분이 하나도 없을 때만 "센서 연결하기"를 크게 보여 준다(그 외에는 연결 전 카드 안의 작은 링크).
+        "no_sensor_yet": bool(rows) and all(r["status"].state == NODATA for r in rows),
         "problem_count": sum(1 for r in rows if r["status"].has_problem),
         **waiting_summary(rows),
         "todos": todo_items(request.user, rows),
