@@ -137,7 +137,8 @@ STORAGES = {
 }
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+# 비우면 프로젝트 폴더의 media/. 복사본 DB로 시험할 때 사진 폴더 사본 경로를 준다(예: /usr/src/app/docker_test/transfer/media).
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", "").strip() or BASE_DIR / "media")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
