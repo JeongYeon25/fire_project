@@ -18,7 +18,7 @@
     <p class="talk-with">
       <span class="talk-with__face{% if talk_row.status.is_waiting %} is-waiting{% endif %}" data-chat-face>{% crop_character talk_row.plant.crop talk_row.status.character_state 32 decorative=True %}</span>
       <span class="muted small">대화 상대</span> <b data-chat-speaker-name>{{ talk_row.plant.short_name }}</b>
-      <span class="muted small">· 오늘의 요약에서 화분을 누르면 바뀌어요</span>
+      <span class="muted small talk-with__hint">오늘의 요약에서 화분을 누르면 바뀌어요</span>
     </p>
 
     <p class="chat-note" data-chat-note {% if not talk.note %}hidden{% endif %}>{{ talk.note }}</p>

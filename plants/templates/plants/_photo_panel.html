@@ -14,10 +14,12 @@
   </div>
   {% if reading %}<p class="small muted" style="margin-top:6px">{{ reading.measured_at|date:"n월 j일 H:i" }} 측정값</p>{% endif %}
 
+  {% if photo.diagnosis %}
   <div class="panel-section">
     <h3>AI 진단</h3>
-    <p class="speech">{{ photo.diagnosis|default:"아직 진단 결과가 없어요." }}</p>
+    <p class="speech">{{ photo.diagnosis }}</p>
   </div>
+  {% endif %}
 
   {% if photo.recommendation %}
   <div class="panel-section">

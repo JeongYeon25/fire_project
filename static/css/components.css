@@ -22,9 +22,41 @@
   height: auto;
   image-rendering: var(--crop-rendering);
   /* 그림 파일은 둘레 여백이 커서(쓰는 4가지 표정의 그림 범위 58~263 × 70~291 / 320) 1.35배로 키우고
-     조금 위로 올려 액자를 채운다. 이 범위 안이면 잘리지 않는다. 파일은 수정하지 않는다. */
-  transform: translateY(-8.6%) scale(1.35);
+     조금 위로 올려 액자를 채운다. 이 범위 안이면 잘리지 않는다. 파일은 수정하지 않는다.
+     애니메이션(아래 frame--live)도 이 기본 변형 뒤에 덧붙여 쓴다. */
+  --crop-base: translateY(-8.6%) scale(1.35);
+  transform: var(--crop-base);
 }
+
+/* 작물 그림 움직임(상태별) — transform·opacity만, 픽셀 게임처럼 몇 칸씩 끊어서(steps).
+   frame--live를 붙인 액자(홈 요약 카드·내 식물 카드·상세 팝업)만 움직인다. 센서 연결 전·끊김(is-waiting)은 멈춤.
+   LCD는 lcd.css에서 홈의 고른 화분 1개만, 움직임 줄이기 설정이면 모두 멈춘다. */
+@keyframes crop-bob {      /* 건강: 통통 */
+  0%, 100% { transform: var(--crop-base); }
+  50% { transform: var(--crop-base) translateY(-3%); }
+}
+@keyframes crop-droop {    /* 목마름: 축 처졌다 올라오기 */
+  0%, 100% { transform: var(--crop-base); }
+  50% { transform: var(--crop-base) translateY(2.5%) scale(1.02, 0.95); }
+}
+@keyframes crop-sway {     /* 빛 부족: 좌우로 살짝 */
+  0%, 50%, 100% { transform: var(--crop-base); }
+  25% { transform: var(--crop-base) rotate(-3deg); }
+  75% { transform: var(--crop-base) rotate(3deg); }
+}
+@keyframes crop-weak {     /* 아픔: 아주 느리게 + 살짝 흐리게 */
+  0%, 100% { transform: var(--crop-base); opacity: 1; }
+  50% { transform: var(--crop-base) translateY(2%); opacity: 0.8; }
+}
+body:not(.is-lcd) .frame--live:not(.is-waiting) .crop-img { animation: crop-bob 2.4s steps(3, jump-none) infinite; }
+body:not(.is-lcd) .frame--live.frame--thirsty:not(.is-waiting) .crop-img { animation: crop-droop 3.2s steps(3, jump-none) infinite; }
+body:not(.is-lcd) .frame--live.frame--dark:not(.is-waiting) .crop-img { animation: crop-sway 3s steps(2, jump-none) infinite; }
+body:not(.is-lcd) .frame--live.frame--sick:not(.is-waiting) .crop-img { animation: crop-weak 4s steps(3, jump-none) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .frame--live .crop-img { animation: none !important; }
+}
+/* 그림을 불러오는 동안 대체 글자("토토 (건강)")가 액자 안에 비치지 않게(스크린리더는 alt를 그대로 읽는다) */
+.frame .crop-img { color: transparent; font-size: 0; }
 
 /* HP 줄 */
 .hp-bar { display: inline-flex; align-items: center; gap: 2px; }
@@ -329,6 +361,7 @@
 .graph-box:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .graph-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .graph-svg text { fill: var(--text2); font-size: 11px; font-family: inherit; }
+.graph-svg .graph-unit { font-weight: 700; }
 .graph-svg .grid-line { stroke: var(--dash); stroke-dasharray: 3 4; stroke-width: 1; }
 .graph-svg .axis { stroke: var(--dash); stroke-width: 2; }
 .graph-svg .series { fill: none; stroke-width: 3; stroke-linejoin: miter; stroke-linecap: square; }
@@ -774,9 +807,18 @@ input[type="datetime-local"].input { min-height: 40px; }
 /* 홈 첫 줄: 오늘의 요약(작게) — 화분 카드를 누르면 '식물과 대화' 화분이 바뀐다 */
 .home-summary .summary-count { margin: 0 0 10px; font-size: 14px; }
 .home-summary .summary-count b { font-size: 16px; }
-.home-summary .summary-chars { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
-.home-summary .summary-char { gap: 4px; font-size: 12px; min-width: 0; align-content: start; }
-.home-summary .summary-char .state-chip { max-width: 100%; font-size: 11px; white-space: normal; text-align: center; line-height: 1.3; }
+/* 카드 칸: 빈 칸은 접어서(auto-fit) 남는 폭을 카드끼리 나눈다(1열 태블릿에서 왼쪽 몰림 방지). 카드는 최대 150px로 칸 가운데.
+   (칸 최대 폭을 150px로 정하면 칸 수가 그 폭 기준으로 줄어 PC에서 2×2가 되므로 카드 쪽에서 제한) */
+.home-summary .summary-chars { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+/* 카드(위) + 링크(아래) 두 줄. 같은 줄 카드는 높이를 맞춰 "자세히 ›"가 한 줄에 선다 */
+.home-summary .summary-char { gap: 4px; font-size: 12px; min-width: 0; width: 100%; max-width: 150px; justify-self: center; grid-template-rows: 1fr auto; }
+.home-summary .summary-char__pick { height: 100%; align-content: start; }
+/* 좁은 카드에서 "빛이 부족해요"가 두 줄로 꺾이지 않게 칩 안 색 점은 뺀다(칩 배경색·액자 색 + 글자로 상태를 알 수 있다) */
+.home-summary .summary-char .state-chip { max-width: 100%; padding: 2px 6px; font-size: 11px; white-space: normal; text-align: center; line-height: 1.3; }
+.home-summary .summary-char .state-chip::before { display: none; }
+@media (max-width: 560px) {
+  .home-summary .summary-chars { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }  /* 휴대폰: 3+1 대신 2×2 */
+}
 .home-summary .summary-char__name { justify-content: center; }
 .home-summary .summary-char .frame { padding: 6px; }
 .home-summary .summary-char .frame :is(.pixel-art, .crop-img) { width: 48px; height: auto; }
@@ -789,6 +831,11 @@ input[type="datetime-local"].input { min-height: 40px; }
 
 /* 식물과 대화 */
 .talk-with { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; }
+.talk-with__hint::before { content: "· "; }
+@media (max-width: 560px) {
+  .talk-with__hint { flex-basis: 100%; }  /* 좁으면 안내는 다음 줄 전체(줄 맨 앞에 가운뎃점이 남지 않게) */
+  .talk-with__hint::before { content: none; }
+}
 .talk-with__face { --crop-rendering: auto; display: inline-flex; width: 32px; height: 32px; overflow: hidden; border-radius: 50%; background: var(--soft-green); border: 2px solid var(--line); }
 .talk-with__face :is(.crop-img, svg) { width: 100%; height: 100%; }
 .talk-with__face.is-waiting :is(.crop-img, .pixel-art) { filter: grayscale(0.7) opacity(0.65); }
@@ -803,3 +850,20 @@ input[type="datetime-local"].input { min-height: 40px; }
 .win-fold > summary h2 { margin: 0; font: inherit; color: inherit; overflow: hidden; text-overflow: ellipsis; }
 .win-fold > summary:focus-visible { outline: 3px solid #2a78d6; outline-offset: -3px; }
 .win-fold:not([open]) > summary { margin-bottom: -14px; border-bottom: 0; }
+
+/* 홈: 같은 줄 창은 높이를 맞추고, 창 아래 링크(…보기 ›)는 맨 아래에 붙인다. 접는 창(details)은 제외 */
+.home-grid { align-items: stretch; }
+.home-grid > section.win { display: flex; flex-direction: column; }
+.home-grid > section.win > .win-foot,
+.home-grid > section.win > .counsel-jump { margin-top: auto; padding-top: 12px; }
+
+/* 알림·설정 > 내 정보: 버튼 폭을 맞춰 칸으로(좁은 화면에서 지그재그 방지) */
+.me-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+.me-actions > .btn,
+.me-actions > form,
+.me-actions > form > .btn { width: 100%; margin: 0; }
+
+/* 다이어리(넓은 화면): 왼쪽 쓰기 창은 목록을 내려도 따라온다 */
+@media (min-width: 961px) {
+  .diary-layout > #diary-write { position: sticky; top: 16px; }
+}

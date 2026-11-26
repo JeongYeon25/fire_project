@@ -2,7 +2,7 @@
 <div class="panel" style="--title: var(--t-{{ status.title_color }})">
   <div class="panel-grid">
     <div class="panel-side">
-      <div class="frame frame--{{ status.state }}{% if status.is_waiting %} is-waiting{% endif %}" style="width:100%">{% crop_character plant.crop status.character_state 128 plant.short_name %}</div>
+      <div class="frame frame--live frame--{{ status.state }}{% if status.is_waiting %} is-waiting{% endif %}" style="width:100%">{% crop_character plant.crop status.character_state 128 plant.short_name %}</div>
       <strong class="panel-name">{{ plant.short_name }} <span class="tag tag--slot">{{ plant.slot }}</span></strong>
       <span class="state-chip state-chip--{{ status.state }}">{{ status.label }}</span>
       {% hp_bar status.hp 20 %}

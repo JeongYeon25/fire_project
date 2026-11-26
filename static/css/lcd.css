@@ -86,3 +86,32 @@
 .is-lcd .talk .chat-log { max-height: 150px; }
 .is-lcd .talk .chat-privacy { font-size: 11px; }
 .is-lcd .counsel-jump { display: none; }
+
+/* 작물 그림 움직임: LCD는 하루 종일 켜 두는 화면이라 홈의 고른 화분(식물과 대화 상대) 1개만, 5초 주기로.
+   식물과 대화가 꺼져 있으면(라디오 없음) 첫 카드. 내 식물·상세 팝업 그림은 멈춤. */
+.is-lcd .home-summary .summary-char__pick:has(input:checked) .frame--live:not(.is-waiting) .crop-img,
+.is-lcd .home-summary .summary-chars:not(:has(input)) .summary-char:first-child .frame--live:not(.is-waiting) .crop-img {
+  animation-name: crop-bob;
+  animation-duration: 5s;
+  animation-timing-function: steps(3, jump-none);
+  animation-iteration-count: infinite;
+}
+.is-lcd .home-summary .summary-char__pick:has(input:checked) .frame--live.frame--thirsty:not(.is-waiting) .crop-img,
+.is-lcd .home-summary .summary-chars:not(:has(input)) .summary-char:first-child .frame--live.frame--thirsty:not(.is-waiting) .crop-img { animation-name: crop-droop; }
+.is-lcd .home-summary .summary-char__pick:has(input:checked) .frame--live.frame--dark:not(.is-waiting) .crop-img,
+.is-lcd .home-summary .summary-chars:not(:has(input)) .summary-char:first-child .frame--live.frame--dark:not(.is-waiting) .crop-img { animation-name: crop-sway; }
+.is-lcd .home-summary .summary-char__pick:has(input:checked) .frame--live.frame--sick:not(.is-waiting) .crop-img,
+.is-lcd .home-summary .summary-chars:not(:has(input)) .summary-char:first-child .frame--live.frame--sick:not(.is-waiting) .crop-img { animation-name: crop-weak; }
+@media (prefers-reduced-motion: reduce) {
+  .is-lcd .frame--live .crop-img { animation: none !important; }
+}
+
+/* 식물과 대화: 안내 문구는 숨기고(카드 선택 표시로 충분) 입력칸을 낮춰 첫 화면에 "말 걸기"까지 */
+.is-lcd .talk-with__hint { display: none; }
+.is-lcd .talk textarea { min-height: 0; height: 52px; }
+
+/* 그래프 화면: 고르기 줄 간격을 줄여 그래프가 첫 화면에 더 들어오게 */
+.is-lcd .graph-controls { gap: 6px; margin-bottom: 8px; }
+
+/* 다이어리: 쓰기 칸을 낮춰 첫 화면에 목록이 보이게 */
+.is-lcd #diary-write textarea { min-height: 0; height: 70px; }

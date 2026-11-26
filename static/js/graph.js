@@ -6,7 +6,24 @@
   "use strict";
 
   var NS = "http://www.w3.org/2000/svg";
-  var PAD = { left: 54, right: 18, top: 18, bottom: 30 };
+  // 기본 여백. 왼쪽은 그릴 때 눈금 글자 길이에 맞춰 넓힌다. 위쪽은 단위 글자 줄.
+  var PAD_BASE = { left: 40, right: 18, top: 28, bottom: 30 };
+  // 상자가 이보다 좁으면 그림 전체가 축소돼 글자가 작아지므로, 최소 폭은 작은 휴대폰(320px)에 맞춘다.
+  var MIN_WIDTH = 240;
+
+  // 글자들 중 가장 긴 것의 화면 폭(px). 글꼴이 아직 없거나 잴 수 없으면 글자 수로 어림한다.
+  function measureText(svg, texts) {
+    var probe = el("text", { class: "tick-y", x: -1000, y: -1000 }, svg);
+    var max = 0;
+    texts.forEach(function (t) {
+      probe.textContent = t;
+      var w = 0;
+      try { w = probe.getComputedTextLength(); } catch (e) { w = 0; }
+      max = Math.max(max, w || t.length * 7);
+    });
+    svg.removeChild(probe);
+    return Math.ceil(max);
+  }
 
   function el(name, attrs, parent) {
     var node = document.createElementNS(NS, name);
@@ -35,8 +52,29 @@
     return v == null ? "–" : Number(v).toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   }
 
+  // 눈금: 간격은 1·2·5×10ⁿ, 아래·위는 간격의 배수. 칸이 6개 이하가 되는 가장 촘촘한 간격을 고른다.
+  // 반환 [아래, 위, 간격]
+  var MAX_TICK_GAPS = 6;
+  function niceTicks(lo, hi) {
+    if (!(hi > lo)) hi = lo + 1;
+    var mag = Math.pow(10, Math.floor(Math.log10((hi - lo) / MAX_TICK_GAPS)));
+    var mults = [1, 2, 5, 10, 20];
+    for (var i = 0; i < mults.length; i++) {
+      var step = mults[i] * mag;
+      var a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step;
+      if (Math.round((b - a) / step) <= MAX_TICK_GAPS) return [a, b, step];
+    }
+    return [lo, hi, hi - lo];
+  }
+
+  // 눈금 글자: 천 단위 쉼표(10,000), 간격이 1보다 작을 때만 소수 자리
+  function tickLabel(v, step) {
+    var digits = step >= 1 ? 0 : Math.min(2, Math.ceil(-Math.log10(step) - 1e-9));
+    return Number(v.toFixed(digits)).toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
   function niceRange(data) {
-    if (data.metric === "moisture" || data.metric === "humidity") return [0, 100];
+    if (data.metric === "moisture" || data.metric === "humidity") return niceTicks(0, 100);
     var lo = Infinity, hi = -Infinity;
     data.series.forEach(function (s) {
       s.values.forEach(function (v) {
@@ -49,11 +87,9 @@
       if (t.value < lo) lo = t.value;
       if (t.value > hi) hi = t.value;
     });
-    if (!isFinite(lo)) return [0, 1];
-    if (data.metric === "light") return [0, Math.max(10, Math.ceil((hi * 1.1) / 5) * 5)];
-    lo = Math.floor((lo - 2) / 5) * 5;
-    hi = Math.ceil((hi + 2) / 5) * 5;
-    return [lo, hi];
+    if (!isFinite(lo)) return niceTicks(0, 1);
+    if (data.metric === "light") return niceTicks(0, Math.max(10, hi * 1.05));
+    return niceTicks(lo - 1, hi + 1);
   }
 
   function tickIndices(times, range) {
@@ -106,6 +142,16 @@
 
     var geom = null;
 
+    // 그래프 높이: PC(1100px 이상)는 220 이하, 좁은 상자는 260 이하,
+    // 그리고 화면 높이의 42%를 넘지 않게(LCD 800x480에서 x축·0 눈금까지 한 화면에 보이도록, 최소 180).
+    function graphHeight(boxWidth) {
+      var hgt = desktop.matches ? Math.min(baseHeight, 220) : baseHeight;
+      if (boxWidth && boxWidth < 480) hgt = Math.min(hgt, 260);
+      var vh = window.innerHeight || 0;
+      if (vh) hgt = Math.min(hgt, Math.max(180, Math.round(vh * 0.42)));
+      return hgt;
+    }
+
     function render() {
       box.innerHTML = "";
       box.appendChild(tip);
@@ -129,32 +175,35 @@
         return;
       }
 
-      // 넓은 화면에서는 그래프 높이를 220px 이하로
-      height = desktop.matches ? Math.min(baseHeight, 220) : baseHeight;
-      var width = Math.max(300, box.clientWidth - 16);
+      height = graphHeight(box.clientWidth);
+      var width = Math.max(MIN_WIDTH, box.clientWidth - 16);
       var svg = el("svg", { class: "graph-svg", viewBox: "0 0 " + width + " " + height, width: width, height: height, "aria-hidden": "true" }, box);
       var times = data.times.map(function (t) { return Date.parse(t); });
       var t0 = times[0], t1 = times[times.length - 1];
       if (t1 === t0) t1 = t0 + 3600 * 1000;
       var yr = niceRange(data);
+      var tickValues = [];
+      for (var tv = yr[0]; tv <= yr[1] + yr[2] / 2; tv += yr[2]) tickValues.push(tv);
+      var tickTexts = tickValues.map(function (v) { return tickLabel(v, yr[2]); });
+      // 왼쪽 여백은 가장 긴 눈금 글자에 맞춘다(예: "40,000"). 단위는 y축 위 따로 한 줄.
+      var PAD = { left: Math.max(PAD_BASE.left, measureText(svg, tickTexts) + 12), right: PAD_BASE.right, top: PAD_BASE.top, bottom: PAD_BASE.bottom };
       var iw = width - PAD.left - PAD.right, ih = height - PAD.top - PAD.bottom;
       var X = function (t) { return PAD.left + ((t - t0) / (t1 - t0)) * iw; };
       var Y = function (v) { return PAD.top + (1 - (v - yr[0]) / (yr[1] - yr[0])) * ih; };
       geom = { times: times, X: X, Y: Y, svg: svg, width: width };
 
       // 점선 격자 + y축 눈금
-      for (var g = 0; g <= 4; g++) {
-        var v = yr[0] + ((yr[1] - yr[0]) * g) / 4;
+      tickValues.forEach(function (v, k) {
         var y = Y(v);
         el("line", { class: "grid-line", x1: PAD.left, x2: width - PAD.right, y1: y, y2: y }, svg);
-        var label = el("text", { x: PAD.left - 6, y: y + 4, "text-anchor": "end" }, svg);
-        label.textContent = (Math.round(v * 10) / 10).toLocaleString("ko-KR");
-      }
+        var label = el("text", { class: "tick-y", x: PAD.left - 6, y: y + 4, "text-anchor": "end" }, svg);
+        label.textContent = tickTexts[k];
+      });
       // x축 눈금
       var lastTickX = -Infinity;
       tickIndices(data.times, data.range).forEach(function (i) {
         var x = X(times[i]);
-        if (x - lastTickX < 36) return; // 날짜 글자가 겹치면 건너뛴다
+        if (x - lastTickX < 44) return; // 날짜 글자가 겹치거나 붙으면 건너뛴다("11/19 11/20")
         lastTickX = x;
         el("line", { class: "grid-line", x1: x, x2: x, y1: PAD.top, y2: PAD.top + ih }, svg);
         var t = el("text", { x: x, y: height - 8, "text-anchor": "middle" }, svg);
@@ -162,7 +211,8 @@
       });
       el("line", { class: "axis", x1: PAD.left, x2: width - PAD.right, y1: PAD.top + ih, y2: PAD.top + ih }, svg);
       el("line", { class: "axis", x1: PAD.left, x2: PAD.left, y1: PAD.top, y2: PAD.top + ih }, svg);
-      var unit = el("text", { x: PAD.left - 6, y: 10, "text-anchor": "end" }, svg);
+      // 단위: 맨 위 눈금과 겹치지 않게 그 위 따로 한 줄(눈금 글자와 같은 오른쪽 끝)
+      var unit = el("text", { class: "graph-unit", x: PAD.left - 6, y: 11, "text-anchor": "end" }, svg);
       unit.textContent = data.unit;
 
       // 세로선: 실험 조건 변경, 조도 센서 교체(조도 그래프만)

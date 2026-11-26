@@ -68,7 +68,7 @@
         <dt>키우는 작물</dt><dd>{{ my_profile.crop.name|default:"–" }}</dd>
       </dl>
     </div>
-    <div class="form-actions">
+    <div class="me-actions">
       <a class="btn btn--ghost" href="{% url 'plants:list' %}">내 식물 관리로 가기</a>
       <a class="btn btn--ghost" href="{% url 'plants:devices' %}">내 기기(센서) 관리</a>
       <a class="btn btn--ghost" href="{% url 'accounts:intro' %}?again=1">사용 안내 다시 보기</a>

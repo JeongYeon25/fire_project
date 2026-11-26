@@ -43,7 +43,7 @@
           {% else %}
           <a class="summary-char__pick" href="{% url 'plants:list' %}?open={{ row.plant.pk }}">
           {% endif %}
-            <span class="frame frame--{{ row.status.state }}{% if row.status.is_waiting %} is-waiting{% endif %}">{% crop_character row.plant.crop row.status.character_state 48 row.plant.short_name %}</span>
+            <span class="frame frame--live frame--{{ row.status.state }}{% if row.status.is_waiting %} is-waiting{% endif %}">{% crop_character row.plant.crop row.status.character_state 48 row.plant.short_name %}</span>
             <span class="summary-char__name"><b>{{ row.plant.short_name }}</b> <span class="tag tag--slot">{{ row.plant.slot }}</span></span>
             <span class="state-chip state-chip--{{ row.status.state }}">{{ row.status.label }}</span>
           {% if talk.enabled %}</label>{% else %}</a>{% endif %}

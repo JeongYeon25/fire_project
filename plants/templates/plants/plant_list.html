@@ -24,7 +24,7 @@
       <span class="chip-row"><span class="crop-pill" style="--crop: {{ plant.crop.color }}">{{ plant.crop.name }}</span><span class="tag tag--slot" title="{{ plant.slot_label }}">{{ plant.slot }}</span></span>
       <span class="state-chip state-chip--{{ status.state }}">{{ status.label }}</span>
     </div>
-    <div class="frame frame--{{ status.state }}{% if status.is_waiting %} is-waiting{% endif %}">{% crop_character plant.crop status.character_state 96 plant.short_name %}</div>
+    <div class="frame frame--live frame--{{ status.state }}{% if status.is_waiting %} is-waiting{% endif %}">{% crop_character plant.crop status.character_state 96 plant.short_name %}</div>
     {% if plant.condition %}<div class="plant-card__cond"><span class="dot" style="--c: {{ plant.color }}"></span>{{ plant.condition }}</div>{% endif %}
     <div class="plant-card__row">{% hp_bar status.hp %}</div>
     <p class="speech">“{{ status.message }}”</p>
@@ -70,5 +70,5 @@
 </template>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'js/graph.js' %}?v=3"></script>
+<script src="{% static 'js/graph.js' %}?v=4"></script>
 <script src="{% static 'js/plants.js' %}"></script>{% endblock %}
