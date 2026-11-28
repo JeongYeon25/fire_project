@@ -212,8 +212,12 @@ class ChannelMap:
     def load(cls, device):
         segments = defaultdict(list)
         boundary = {}
-        for period in ChannelPeriod.objects.filter(device=device).order_by("channel", "ends_at"):
-            segments[period.channel].append((period.starts_at, period.ends_at, period.plant_id))
+        periods = ChannelPeriod.objects.filter(device=device).select_related("plant").order_by("channel", "ends_at")
+        for period in periods:
+            # 다른 계정으로 옮긴 화분(transfer_plant)의 지난 구간은 기록으로만 두고 계산에는 쓰지 않는다
+            # — 그 값은 이미 새 계정 화분에 분리해 두었고, 이 기기 주인이 다시 계산해도 남의 화분에 쓰지 않게.
+            plant_id = period.plant_id if period.plant is None or period.plant.owner_id == device.owner_id else None
+            segments[period.channel].append((period.starts_at, period.ends_at, plant_id))
             boundary[period.channel] = period.ends_at
         for link in DeviceChannel.objects.filter(device=device, plant__isnull=False):
             segments[link.channel].append((boundary.get(link.channel), None, link.plant_id))
@@ -514,6 +518,9 @@ def split_channel(device, channel, to_plant, at, now=None):
         since = at
 
     result.from_plant = type(to_plant).objects.filter(pk=from_plant_id).first()
+    if result.from_plant is not None and result.from_plant.owner_id != device.owner_id:
+        # transfer_plant로 다른 계정에 옮긴 화분 — 그 계정의 일기·알림을 건드리지 않는다.
+        raise SplitError(f"soil{channel}의 이전 화분은 다른 계정으로 옮겨졌어요. 나눌 수 없어요.")
     result.from_after_before = _device_count(device, from_plant_id, device_reading__time__gte=at)
     result.to_before = _device_count(device, to_plant.pk)
 

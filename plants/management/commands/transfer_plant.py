@@ -11,7 +11,7 @@
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
-from plants.models import DeviceChannel, Plant, SensorDevice
+from plants.models import Plant, SensorDevice
 from plants.transfer import TransferError, transfer_plant
 
 User = get_user_model()
@@ -46,13 +46,18 @@ class Command(BaseCommand):
         slot = opts["slot"].strip().upper()
         to_slot = (opts["to_slot"] or slot).strip().upper()
 
-        # 이미 옮긴 뒤 다시 실행하면 받을 계정 쪽에서 찾는다(옛 주인이 같은 자리에 새 화분을 만들었어도 건드리지 않게).
+        # 화분은 --from 계정의 --slot으로 찾는다. 기기가 이미 받을 계정 것이면(옮긴 뒤 다시 실행) 받을 계정의 --to-slot에서 찾는다
+        # — 옛 주인이 같은 자리에 새 화분을 만들었어도 건드리지 않게.
         if device.owner_id == to_user.pk:
             plant = Plant.objects.filter(owner=to_user, slot=to_slot).first()
+            where = f"{to_user.username} 계정의 {to_slot}"
         else:
             plant = Plant.objects.filter(owner=from_user, slot=slot).first()
-        if plant is None or not DeviceChannel.objects.filter(device=device, plant=plant).exists():
-            raise CommandError(f"{device.device_id}에 연결된 {slot} 화분을 찾지 못했어요.")
+            where = f"{from_user.username} 계정의 {slot}"
+        if plant is None:
+            raise CommandError(f"{where} 화분이 없어요.")
+        if device.owner_id not in (from_user.pk, to_user.pk):
+            raise CommandError(f"기기 {device.device_id}는 {from_user.username} 계정의 기기가 아니에요.")
         if opts["expect_name"] is not None and plant.name != opts["expect_name"].strip():
             raise CommandError("화분 이름이 --expect-name과 달라요. 자리와 이름을 확인해 주세요.")
 
@@ -81,10 +86,14 @@ class Command(BaseCommand):
                 w(f"  분리{'할' if dry else '한'} 과거 값({device_id}에서 온 값, 값은 그대로): {count:,}행")
         else:
             w("  분리할 과거 값: 0행")
-        w(f"  다른 기기 연결 기록에서 비{'울' if dry else '운'} 구간: {r.periods_detached}개, 다른 기기 일기 화분 해제: {r.other_diary_plant_cleared}개")
+        w(f"  다른 기기 연결 기록(기록으로 남김, 그 기기 계산에서는 빠짐): {r.periods_kept}개, 다른 기기 일기 화분 해제: {r.other_diary_plant_cleared}개")
         w(f"  옛 주인에게 남는 LCD 일기(다른 기기가 쓴 것): {r.other_lcd_diaries_kept}개")
         w(f"  주인 바꿀 기록: 일기 {r.diary_entries}개, 할 일 {r.tasks}개, 상담 대화 {r.chats}개, 식물과 대화 {r.talks}개")
         w(f"  {will} 자동 할 일 체크: {r.todo_checks}개" + (f" (겹쳐서 버림 {r.todo_dropped}개)" if r.todo_dropped else ""))
+        if r.device_links:
+            w(f"  기기 채널 연결: " + ", ".join(f"soil{ch} → {r.to_slot} 화분" for ch in r.device_links))
+        else:
+            w("  기기 채널 연결: 연결 없음(옮긴 뒤 새 계정에서 연결)")
         w(
             f"  기기를 따라가는 것: 연결 채널 {r.device_channels}개, 원시값 {r.device_readings:,}행, 연결 기록 {r.device_periods}개, "
             f"LCD 일기 {r.device_lcd_diaries}개, 방문 {r.device_visits}개"

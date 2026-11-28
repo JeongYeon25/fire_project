@@ -13,8 +13,9 @@
 - 다른 기기(옛 주인 것)가 이 화분에 쓴 LCD 일기(DeviceDiary) — 기기에 붙어 있어 옛 주인에게 남는다(건수만 알림).
 
 다른 기기에서 온 과거 값은 "분리"한다: 그 SensorReading의 device_reading을 비우고(값·시각은 그대로),
-그 기기의 연결 기록(ChannelPeriod)에서 이 화분을 비운다. 그러면 옛 주인이 그 기기를 다시 계산하거나 지워도
-새 주인의 화분 값은 바뀌지 않는다(_rebuild_from은 device_reading__device가 그 기기인 행만 지운다).
+그 기기의 연결 기록(ChannelPeriod)은 기록으로 남긴다. 주인이 다른 화분의 구간은 그 기기 계산(ChannelMap)에서 빠지므로
+옛 주인이 그 기기를 다시 계산하거나 지워도 새 주인의 화분 값은 바뀌지 않는다(_rebuild_from은 device_reading__device가 그 기기인 행만 지운다).
+채널 연결이 없는 동안에는 이 구간을 근거로 '센서 연결 풀림'으로 판정한다(services.is_released).
 
 모두 트랜잭션 하나. 다시 실행하면 이미 옮긴 것은 건너뛴다(already=True면 바꾼 것 없음).
 """
@@ -54,7 +55,7 @@ class TransferResult:
     readings: int = 0  # 화분의 센서 값 전체
     readings_from_device: int = 0  # 옮기는 기기에서 온 값
     detached: dict = field(default_factory=dict)  # 다른 기기 id → 분리한 값 수
-    periods_detached: int = 0
+    periods_kept: int = 0  # 다른 기기 연결 기록 중 이 화분 구간(남김, 그 기기 계산에서는 빠짐)
     other_diary_plant_cleared: int = 0
     other_lcd_diaries_kept: int = 0
     alerts: int = 0
@@ -69,6 +70,7 @@ class TransferResult:
     todo_checks: int = 0
     todo_dropped: int = 0
     device_channels: int = 0
+    device_links: list = field(default_factory=list)  # 옮길 화분에 연결된 채널 번호(없으면 빈 목록)
     device_readings: int = 0
     device_periods: int = 0
     device_lcd_diaries: int = 0
@@ -81,7 +83,6 @@ class TransferResult:
             self.plant_moved
             or self.device_moved
             or self.detached
-            or self.periods_detached
             or self.other_diary_plant_cleared
             or self.photos_to_move
             or self.diary_entries
@@ -114,16 +115,24 @@ def _check(plant, device, from_user, to_user, to_slot, copy_condition_time):
     if not (len(to_slot) == 1 and "A" <= to_slot <= "Z"):
         raise TransferError("받을 자리는 A~Z 한 글자로 적어 주세요.")
 
-    # 한 화분 한 채널: 이 기기에 연결돼 있어야 하고, 다른 기기에는 연결돼 있으면 안 된다.
-    if not DeviceChannel.objects.filter(device=device, plant=plant).exists():
-        raise TransferError(f"화분이 {device.device_id}의 채널에 연결돼 있지 않아요. 내 기기 화면에서 먼저 연결해 주세요.")
+    # 화분이 남는 기기(옛 주인 것)에 연결돼 있으면, 옮긴 뒤에도 옛 주인 기기 값이 새 계정 화분에 계속 들어간다.
+    # 옮기는 기기에는 연결돼 있어도 되고 없어도 된다(센서를 꽂기 전이면 옮긴 뒤 새 계정에서 연결).
     other = DeviceChannel.objects.filter(plant=plant).exclude(device=device).select_related("device").first()
     if other is not None:
-        raise TransferError(f"화분이 {other.device.device_id}의 soil{other.channel}에도 연결돼 있어요. 한 화분은 한 채널에만 연결해요.")
+        raise TransferError(
+            f"화분이 {other.device.device_id}의 soil{other.channel}에 연결돼 있어요. 이 기기는 옮기지 않아서, 옮긴 뒤에도 "
+            f"그 기기 값이 새 계정 화분에 들어가요. 내 기기 화면에서 그 채널 연결을 먼저 풀어 주세요."
+        )
 
-    # 옮기는 기기가 다른 화분(옛 주인 것)과 얽혀 있으면, 새 주인이 다시 계산할 때 남의 화분 값을 쓰게 된다.
-    if DeviceChannel.objects.filter(device=device, plant__isnull=False).exclude(plant=plant).exists():
-        raise TransferError(f"{device.device_id}에 다른 화분도 연결돼 있어요. 다른 채널 연결을 먼저 풀어 주세요.")
+    # 옮기는 기기가 다른 화분(옛 주인 것)에 연결돼 있으면, 새 계정 기기의 값이 남의 화분에 들어가게 된다.
+    wrong = (
+        DeviceChannel.objects.filter(device=device, plant__isnull=False).exclude(plant=plant).select_related("plant").order_by("channel").first()
+    )
+    if wrong is not None:
+        raise TransferError(
+            f"{device.device_id}의 soil{wrong.channel}이 옮기지 않는 다른 화분({wrong.plant.short_name} · {wrong.plant.slot})에 "
+            f"연결돼 있어요. 기기를 옮기면 그 화분 값이 새 계정 기기에서 들어가게 돼요. 내 기기 화면에서 그 채널 연결을 먼저 풀어 주세요."
+        )
     if ChannelPeriod.objects.filter(device=device, plant__isnull=False).exclude(plant=plant).exists():
         raise TransferError(f"{device.device_id}의 채널 연결 기록에 다른 화분이 있어요. 관리자 화면의 채널 연결 기록을 확인해 주세요.")
     if SensorReading.objects.filter(device_reading__device=device).exclude(plant=plant).exists():
@@ -199,7 +208,9 @@ def transfer_plant(plant, device, from_user, to_user, to_slot=None, copy_conditi
                     plant=plant, device_reading__device__device_id=device_id
                 ).update(device_reading=None)
             other_devices = SensorDevice.objects.exclude(pk=device.pk).exclude(owner=to_user)
-            result.periods_detached = ChannelPeriod.objects.filter(device__in=other_devices, plant=plant).update(plant=None)
+            # 다른 기기의 연결 기록은 그대로 둔다(기록 보존). 주인이 달라지면 그 기기의 계산(ChannelMap)에서 빠지고,
+            # 채널 연결이 없는 동안 '센서 연결 풀림' 판정(services.is_released)의 근거가 된다.
+            result.periods_kept = ChannelPeriod.objects.filter(device__in=other_devices, plant=plant).count()
             result.other_diary_plant_cleared = other_devices.filter(diary_plant=plant).update(diary_plant=None)
             result.other_lcd_diaries_kept = DeviceDiary.objects.filter(device__in=other_devices, plant=plant).count()
 
@@ -261,7 +272,10 @@ def transfer_plant(plant, device, from_user, to_user, to_slot=None, copy_conditi
             result.readings_from_device = SensorReading.objects.filter(plant=plant, device_reading__device=device).count()
             result.alerts = plant.alerts.count()
             result.photos = plant.photos.count()
-            result.device_channels = DeviceChannel.objects.filter(device=device, plant__isnull=False).count()
+            result.device_links = list(
+                DeviceChannel.objects.filter(device=device, plant=plant).order_by("channel").values_list("channel", flat=True)
+            )
+            result.device_channels = len(result.device_links)
             result.device_readings = device.readings.count()
             result.device_periods = device.channel_periods.count()
             result.device_lcd_diaries = device.diaries.count()

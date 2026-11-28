@@ -109,7 +109,7 @@ def cross_owner_counts():
         "기기 값이 다른 주인 화분에": SensorReading.objects.filter(device_reading__isnull=False)
         .exclude(plant__owner_id=F("device_reading__device__owner_id")).count(),
         "채널이 다른 주인 화분에": DeviceChannel.objects.filter(plant__isnull=False).exclude(plant__owner_id=F("device__owner_id")).count(),
-        "연결 기록이 다른 주인 화분에": ChannelPeriod.objects.filter(plant__isnull=False).exclude(plant__owner_id=F("device__owner_id")).count(),
+        "연결 기록이 다른 주인 화분에(옮긴 화분의 지난 구간, 계산에는 안 씀)": ChannelPeriod.objects.filter(plant__isnull=False).exclude(plant__owner_id=F("device__owner_id")).count(),
         "일기 화분이 다른 주인 화분": SensorDevice.objects.filter(diary_plant__isnull=False).exclude(diary_plant__owner_id=F("owner_id")).count(),
         "일기·할 일·대화 주인이 화분 주인과 다름": sum(
             model.objects.filter(plant__isnull=False).exclude(owner_id=F("plant__owner_id")).count()

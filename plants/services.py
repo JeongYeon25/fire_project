@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 
 OK, THIRSTY, DARK, SICK = "ok", "thirsty", "dark", "sick"
@@ -69,14 +69,24 @@ RELEASED_TIPS = ["내 기기 화면에서 이 화분을 센서 채널에 다시 
 
 def is_released(plant, latest=None):
     """기기 채널 연결을 푼 화분: 지금 어느 채널에도 연결돼 있지 않은데 마지막 값이 기기에서 왔다(기기 보관 등으로 값이 남은 경우).
-    '센서 연결 전'으로 보고 물·빛 판정과 센서 점검 알림을 하지 않는다. 다시 연결하면 보통 기기 화분으로 돌아간다."""
-    from .models import DeviceChannel
+    '센서 연결 전'으로 보고 물·빛 판정과 센서 점검 알림을 하지 않는다. 다시 연결하면 보통 기기 화분으로 돌아간다.
+    다른 계정 기기에서 옮겨 온 화분(transfer_plant, 마지막 값이 그 기기의 지난 연결 구간 안)도 같다."""
+    from .models import ChannelPeriod, DeviceChannel
 
     if latest is None:
-        latest = plant.readings.order_by("-measured_at").only("device_reading").first()
-    if latest is None or latest.device_reading_id is None:
+        latest = plant.readings.order_by("-measured_at").only("device_reading", "measured_at").first()
+    if latest is None or DeviceChannel.objects.filter(plant=plant).exists():
         return False
-    return not DeviceChannel.objects.filter(plant=plant).exists()
+    if latest.device_reading_id is not None:
+        return True
+    # 다른 계정 기기에서 옮겨 온 화분(transfer_plant): 그 기기에서 온 값은 출처(device_reading)를 비워 두었다.
+    # 마지막 값이 다른 계정 기기의 지난 연결 구간 안에 있으면 기기 값으로 본다(직접 보내는 화분·새 화분은 이런 구간이 없다).
+    return (
+        ChannelPeriod.objects.filter(plant=plant, ends_at__gt=latest.measured_at)
+        .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=latest.measured_at))
+        .exclude(device__owner_id=plant.owner_id)
+        .exists()
+    )
 
 
 def stale_after(plant):

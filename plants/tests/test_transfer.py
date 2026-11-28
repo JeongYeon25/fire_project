@@ -9,6 +9,7 @@ from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -19,11 +20,12 @@ from django.utils import timezone
 from accounts.models import Profile
 from advisor.models import ChatMessage, ChatUsage, TalkMessage
 from alerts.models import AlertLog, UserSetting
-from companion.models import DeviceDiary
+from companion.models import DeviceDiary, DeviceVisit
 from diary.models import DiaryEntry
 from plants import transfer as transfer_module
 from plants.devices import rebuild_device, save_rows, split_channel
 from plants.models import ChannelPeriod, Crop, DeviceChannel, Plant, PlantPhoto, SensorDevice, SensorReading, Task, TodoCheck
+from plants.services import is_released, plant_status
 
 User = get_user_model()
 CALIBRATION = {1: (590, 269), 2: (578, 252), 3: (577, 248), 4: (571, 216)}
@@ -147,8 +149,9 @@ class TransferPlantTests(TestCase):
         self.assertFalse(SensorReading.objects.filter(plant=self.d, device_reading__device=self.pi01).exists())
         self.assertEqual(SensorReading.objects.filter(plant=self.d, device_reading__isnull=True).count(), 20)
         self.assertEqual(SensorReading.objects.filter(plant=self.d, device_reading__device=self.pi02).count(), 10)
-        self.assertFalse(ChannelPeriod.objects.filter(plant=self.d).exists())
-        self.assertTrue(ChannelPeriod.objects.filter(device=self.pi01, channel=4, plant__isnull=True, ends_at=self.at).exists())
+        # pi-01의 토토 구간은 기록으로 남는다(주인이 달라 pi-01 계산에서는 빠짐)
+        self.assertEqual(list(ChannelPeriod.objects.filter(plant=self.d).values_list("device__device_id", "channel", "ends_at")),
+                         [("pi-01", 4, self.at)])
 
         for model in (DiaryEntry, Task, ChatMessage, TalkMessage):
             self.assertEqual(set(model.objects.filter(plant=self.d).values_list("owner_id", flat=True)), {self.new.pk})
@@ -227,12 +230,12 @@ class TransferPlantTests(TestCase):
     def test_stops_when_plant_on_another_channel(self):
         DeviceChannel.objects.filter(device=self.pi01, channel=4).update(plant=None)
         DeviceChannel.objects.create(device=self.pi01, channel=3, plant=self.d)
-        self.assert_stops("pi-01의 soil3에도 연결돼 있어요")
+        self.assert_stops("화분이 pi-01의 soil3에 연결돼 있어요. 이 기기는 옮기지 않아서")
 
     def test_stops_when_device_has_other_plant(self):
-        b = Plant.objects.create(owner=self.old, slot="B", crop=self.tomato)
+        b = Plant.objects.create(owner=self.old, slot="B", crop=self.tomato, name="토비")
         DeviceChannel.objects.create(device=self.pi02, channel=2, plant=b)
-        self.assert_stops("다른 화분도 연결돼 있어요")
+        self.assert_stops("pi-02-0b07의 soil2이 옮기지 않는 다른 화분(토비 · B)에 연결돼 있어요")
 
     def test_stops_when_device_history_has_other_plant(self):
         ChannelPeriod.objects.create(device=self.pi02, channel=1, plant=self.a, starts_at=None, ends_at=self.at - timedelta(hours=20))
@@ -242,9 +245,82 @@ class TransferPlantTests(TestCase):
         Profile.objects.filter(user=self.new).update(condition_changed_at=self.now)
         self.assert_stops("다른 실험 조건 변경 시각")
 
-    def test_stops_when_not_linked(self):
-        DeviceChannel.objects.filter(device=self.pi02).update(plant=None)
-        self.assert_stops("연결된 D 화분을 찾지 못했어요")
+    def test_stops_when_slot_missing_in_from(self):
+        with self.assertRaisesMessage(CommandError, "8jo 계정의 E 화분이 없어요"):
+            call_command("transfer_plant", "--from", "8jo", "--slot", "E", "--device", "pi-02-0b07", "--to", "8jo2", stdout=StringIO())
+
+    def test_stops_when_device_not_owned(self):
+        other = User.objects.create_user("someone", password="plant-pass-77")
+        SensorDevice.objects.filter(pk=self.pi02.pk).update(owner=other)
+        self.assert_stops("8jo 계정의 기기가 아니에요")
+
+    # --- 센서를 꽂기 전이라 채널 연결이 없는 기기 ---
+
+    def make_unlinked_device(self):
+        """pi-02-0b07을 채널 연결 없이 원시값·방문만 받은 기기로 바꾼다(센서를 화분에 꽂기 전)."""
+        self.pi02.delete()
+        self.pi02 = SensorDevice.objects.create(device_id="pi-02-0b07", owner=self.old)
+        self.raw_key = self.pi02.issue_key()
+        save_rows(self.pi02, [(i, row(self.now - timedelta(hours=h), soil1=350)) for i, h in enumerate(range(5, 0, -1))])
+        DeviceVisit.objects.create(device=self.pi02, time=self.now - timedelta(hours=2))
+        DeviceVisit.objects.create(device=self.pi02, time=self.now - timedelta(hours=1))
+        self.d_values = values(self.d)
+        self.assertEqual(len(self.d_values), 20)  # pi-01 ch4 시절 값만
+
+    def test_unlinked_device_moves_owner_raw_values_and_visits(self):
+        self.make_unlinked_device()
+        before = self.snapshot()
+        out = self.run_cmd("--dry-run")
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn("기기 채널 연결: 연결 없음(옮긴 뒤 새 계정에서 연결)", out)
+        self.assertIn("원시값 5행", out)
+        self.assertIn("방문 2개", out)
+        self.assertIn("분리할 과거 값(pi-01에서 온 값, 값은 그대로): 20행", out)
+
+        out = self.run_cmd()
+        self.assertIn("[적용했어요]", out)
+        self.d.refresh_from_db()
+        self.pi02.refresh_from_db()
+        self.assertEqual((self.d.owner, self.d.slot, self.pi02.owner), (self.new, "D", self.new))
+        self.assertEqual(self.pi02.readings.count(), 5)
+        self.assertEqual(self.pi02.visits.count(), 2)
+        self.assertFalse(DeviceChannel.objects.filter(device=self.pi02, plant__isnull=False).exists())
+        self.assertEqual(values(self.d), self.d_values)
+        self.assertFalse(SensorReading.objects.filter(plant=self.d, device_reading__isnull=False).exists())
+        self.assertEqual(self.run_cmd().count("이미 옮겨져 있어요"), 1)
+
+        # 새 계정에서 내 기기 화면으로 연결하면, 처음 연결하는 채널이라 그전에 받은 원시값도 토토에 들어간다
+        self.client.force_login(self.new)
+        res = self.client.post(reverse("plants:device_channels", args=[self.pi02.pk]), {"ch1": self.d.pk})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(SensorReading.objects.filter(plant=self.d, device_reading__device=self.pi02).count(), 5)
+        self.assertEqual(SensorReading.objects.filter(plant=self.d).count(), 25)
+
+    def test_unlinked_device_linked_to_other_plant_stops(self):
+        self.make_unlinked_device()
+        DeviceChannel.objects.filter(device=self.pi01, channel=4).update(plant=None)
+        DeviceChannel.objects.create(device=self.pi02, channel=2, plant=self.a)
+        self.assert_stops("pi-02-0b07의 soil2이 옮기지 않는 다른 화분(민주마토 · A)에 연결돼 있어요")
+
+    def test_unlinked_device_fingerprint_compare(self):
+        self.make_unlinked_device()
+        path = os.path.join(MEDIA, "fp_unlinked.json")
+        call_command("transfer_fingerprint", "--user", "8jo", "--user", "8jo2", "--save", path, stdout=StringIO())
+        self.run_cmd()
+        out = StringIO()
+        call_command("transfer_fingerprint", "--user", "8jo", "--user", "8jo2", "--compare", path, stdout=out)
+        lines = out.getvalue().splitlines()
+        d_block = lines[lines.index(f"  화분 #{self.d.pk} (8jo2 D)") + 1:][:9]
+        self.assertTrue(d_block[0].endswith("[같음]"), d_block[0])
+        self.assertIn("[개수 다름: 20→0]", d_block[1])
+        for line in d_block[2:]:
+            self.assertTrue(line.endswith("[같음]"), line)
+        dev_block = lines[lines.index("  기기 pi-02-0b07 (8jo2)") + 1:][:8]
+        for line in dev_block:
+            self.assertTrue(line.endswith("[같음]"), line)
+        text = out.getvalue()
+        self.assertIn("    기기 값이 다른 주인 화분에: 0건 (전 0)", text)
+        self.assertIn("    연결 기록이 다른 주인 화분에(옮긴 화분의 지난 구간, 계산에는 안 씀): 1건 (전 0)", text)
 
     def test_failure_rolls_back_db_and_copied_files(self):
         before = self.snapshot()
@@ -295,3 +371,77 @@ class TransferPlantTests(TestCase):
         self.assertIn("    LCD 일기가 다른 주인 화분 이름으로(남겨 두기로 한 것): 1건 (전 0)", text)
         for secret in ("토토 일기", "잎끝이노래졌어요", "토토야반가워", self.raw_key, "old@example.com"):
             self.assertNotIn(secret, text)
+
+    # --- 옮긴 뒤 '센서 연결 풀림' 판정 ---
+
+    def mails_to(self, address):
+        return [m for m in mail.outbox if address in m.to]
+
+    def run_check_sensors(self, hours_later=40):
+        later = self.now + timedelta(hours=hours_later)
+        with mock.patch("alerts.management.commands.check_sensors.timezone.now", return_value=later):
+            call_command("check_sensors", stdout=StringIO())
+
+    def test_unlinked_transfer_stays_released_and_no_sensor_alert(self):
+        self.make_unlinked_device()
+        self.assertTrue(is_released(self.d))  # 옮기기 전: 마지막 값이 pi-01 값, 채널 없음
+        self.assertTrue(plant_status(self.d).released)
+        self.run_cmd()
+        self.d.refresh_from_db()
+        self.assertFalse(SensorReading.objects.filter(plant=self.d, device_reading__isnull=False).exists())
+        self.assertTrue(is_released(self.d))  # 옮긴 뒤에도 풀림
+        status = plant_status(self.d, now=self.now + timedelta(hours=40))
+        self.assertTrue(status.released)
+        self.assertEqual(status.state, "nodata")
+        mail.outbox = []
+        self.run_check_sensors()
+        self.assertFalse(AlertLog.objects.filter(plant=self.d, kind="sensor").exists())
+        self.assertEqual(self.mails_to("new@example.com"), [])
+        self.assertTrue(AlertLog.objects.filter(plant=self.a, kind="sensor").exists())  # 8jo 민주마토는 예전처럼 점검됨
+
+    def test_released_ends_when_linked_in_new_account(self):
+        self.make_unlinked_device()
+        self.run_cmd()
+        self.client.force_login(self.new)
+        self.client.post(reverse("plants:device_channels", args=[self.pi02.pk]), {"ch1": self.d.pk})
+        self.assertFalse(is_released(self.d))
+
+    def test_linked_transfer_not_released(self):
+        self.run_cmd()  # pi-02가 토토에 연결된 채로 옮김
+        self.assertFalse(is_released(self.d))
+
+    def test_direct_api_plant_unchanged(self):
+        """화분 API로 직접 받는 화분: 연결 기록이 없으니 풀림이 아니고, 오래되면 센서 점검 알림이 그대로 생긴다."""
+        e = Plant.objects.create(owner=self.new, slot="E", crop=self.tomato, name="직접이")
+        SensorReading.objects.create(plant=e, measured_at=self.now - timedelta(hours=1), moisture=50)
+        self.run_cmd()
+        self.assertFalse(is_released(e))
+        mail.outbox = []
+        self.run_check_sensors()
+        self.assertTrue(AlertLog.objects.filter(plant=e, kind="sensor").exists())
+        self.assertEqual(len([m for m in self.mails_to("new@example.com") if "직접이" in m.subject]), 1)
+
+    def test_new_plant_unchanged(self):
+        self.run_cmd()
+        self.assertFalse(is_released(self.new_a))
+        self.assertEqual(plant_status(self.new_a).state, "nodata")
+        self.assertFalse(plant_status(self.new_a).released)
+
+    def test_direct_value_after_moved_period_not_released(self):
+        """옮긴 화분이라도 마지막 값이 지난 구간 뒤에 직접 보낸 값이면 예전처럼 판정한다(범위를 좁힘)."""
+        self.make_unlinked_device()
+        self.run_cmd()
+        SensorReading.objects.create(plant=self.d, measured_at=self.now - timedelta(minutes=30), moisture=50)
+        self.assertFalse(is_released(self.d))
+
+    def test_old_owner_plants_unchanged(self):
+        self.make_unlinked_device()
+        before = (is_released(self.a), plant_status(self.a).state)
+        self.run_cmd()
+        self.assertEqual((is_released(self.a), plant_status(self.a).state), before)
+
+    def test_split_rerun_on_old_device_refuses_moved_plant(self):
+        self.run_cmd()
+        with self.assertRaisesMessage(CommandError, "이전 화분은 다른 계정으로 옮겨졌어요"):
+            call_command("split_channel", "--device", "pi-01", "--channel", "4", "--to-slot", "A",
+                         "--at", timezone.localtime(self.at).strftime("%Y-%m-%dT%H:%M"), stdout=StringIO())
