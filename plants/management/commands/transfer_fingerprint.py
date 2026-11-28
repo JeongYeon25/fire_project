@@ -5,7 +5,7 @@
 
 - 화분은 번호(pk)로 묶어서, 주인이 바뀌어도 같은 화분끼리 비교한다. 주인·자리·사진 경로는 해시에 넣지 않는다.
 - 센서 값 해시에는 측정 시각·값만 넣고, 기기 출처(device_reading)는 "기기 출처 행 수"로 따로 센다(분리하면 이 수만 줄어든다).
-- 사진은 파일 바이트의 해시를 넣는다(폴더를 옮겨도 같아야 한다).
+- 사진은 파일 바이트의 해시를 넣는다(폴더를 옮겨도 같아야 한다). 대표 사진과 하루 GIF 둘 다, 개수는 파일 수.
 - 끝에 교차 참조(주인이 다른 화분·기기·기록이 서로 가리키는 것) 건수를 출력한다.
 - 값·대화·일기 내용·키·메일 주소는 출력하지 않는다. DB를 바꾸지 않는다.
 """
@@ -47,13 +47,19 @@ def photo_fingerprint(qs):
     digest = hashlib.sha256()
     count = 0
     for photo in qs.order_by("pk"):
-        try:
-            with photo.image.open("rb") as handle:
-                body = hashlib.sha256(handle.read()).hexdigest()
-        except (FileNotFoundError, OSError, ValueError):
-            body = "missing"
-        digest.update(repr((photo.taken_at, photo.source, photo.diagnosis, photo.recommendation, body)).encode())
-        count += 1
+        bodies = []
+        for field in PlantPhoto.FILE_FIELDS:  # 대표 사진 + 하루 GIF(없으면 빈 칸)
+            file = getattr(photo, field)
+            if not file:
+                bodies.append("")
+                continue
+            try:
+                with file.open("rb") as handle:
+                    bodies.append(hashlib.sha256(handle.read()).hexdigest())
+            except (FileNotFoundError, OSError, ValueError):
+                bodies.append("missing")
+        digest.update(repr((photo.taken_at, photo.source, photo.diagnosis, photo.recommendation, *bodies)).encode())
+        count += 1 + bool(photo.animation)  # 파일 수
     return {"count": count, "hash": digest.hexdigest()[:16]}
 
 
@@ -66,7 +72,7 @@ def plant_tables(plant):
         "센서 값": fingerprint(readings, READING_FIELDS),
         "기기 출처 행 수": {"count": readings.filter(device_reading__isnull=False).count(), "hash": "-"},
         "알림": fingerprint(AlertLog.objects.filter(plant=plant), fields_of(AlertLog)),
-        "사진": photo_fingerprint(PlantPhoto.objects.filter(plant=plant).exclude(image="")),
+        "사진 파일(대표 사진+하루 GIF)": photo_fingerprint(PlantPhoto.objects.filter(plant=plant).exclude(image="")),
         "일기": fingerprint(DiaryEntry.objects.filter(plant=plant), fields_of(DiaryEntry, ["owner_id"])),
         "할 일": fingerprint(Task.objects.filter(plant=plant), fields_of(Task, ["owner_id"])),
         "상담 대화": fingerprint(ChatMessage.objects.filter(plant=plant), fields_of(ChatMessage, ["owner_id"])),

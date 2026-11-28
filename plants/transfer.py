@@ -5,7 +5,8 @@
 - owner 칸이 따로 있는 것: 일기(DiaryEntry)·할 일(Task)·식물 상담소 대화(ChatMessage)·식물과 대화(TalkMessage).
 - 자리 글자로 묶인 자동 할 일 체크(TodoCheck water:/light:<자리>) — 화분을 이번에 옮길 때만.
 - 기기(SensorDevice.owner). 채널 연결·연결 기록·환산식·원시값·방문·LCD 일기는 기기를 따라간다.
-- 사진 파일: photos/<옛 주인 id>/<자리>/ → photos/<새 주인 id>/<자리>/ (DB가 확정된 뒤 옛 파일을 지움).
+- 사진 파일(대표 사진 image + 하루 GIF animation): photos/<옛 주인 id>/<자리>/ → photos/<새 주인 id>/<자리>/
+  (경로 칸도 새 경로로 바꾸고, DB가 확정된 뒤 옛 파일을 지움).
 - (선택) 실험 조건 변경 시각(Profile.condition_changed_at).
 
 옮기지 않는 것
@@ -161,15 +162,22 @@ def _check(plant, device, from_user, to_user, to_slot, copy_condition_time):
 
 
 def _plan_photos(plant, to_user_id, to_slot):
-    """옮길 사진(새 폴더에 있지 않은 것)."""
+    """옮길 사진 파일 [(사진, 칸 이름)] — 대표 사진(image)과 하루 GIF(animation) 중 새 폴더에 있지 않은 것."""
     target = photo_dir(to_user_id, to_slot)
-    return [p for p in plant.photos.exclude(image="") if not p.image.name.startswith(target)]
+    files = []
+    for photo in plant.photos.all():
+        for field in PlantPhoto.FILE_FIELDS:
+            name = getattr(photo, field).name
+            if name and not name.startswith(target):
+                files.append((photo, field))
+    return files
 
 
-def _move_photo(photo, target_dir, copied):
-    """새 폴더로 복사하고 image 이름을 바꾼다. 옛 이름을 돌려준다(파일이 없으면 None)."""
-    storage = photo.image.storage
-    old = photo.image.name
+def _move_photo(photo, field, target_dir, copied):
+    """사진의 한 칸(image/animation) 파일을 새 폴더로 복사하고 그 칸의 경로를 바꾼다. 옛 이름을 돌려준다(파일이 없으면 None)."""
+    file = getattr(photo, field)
+    storage = file.storage
+    old = file.name
     try:
         handle = storage.open(old, "rb")
     except (FileNotFoundError, OSError):
@@ -177,7 +185,7 @@ def _move_photo(photo, target_dir, copied):
     with handle:
         new = storage.save(target_dir + os.path.basename(old), handle)
     copied.append(new)
-    PlantPhoto.objects.filter(pk=photo.pk).update(image=new)
+    PlantPhoto.objects.filter(pk=photo.pk).update(**{field: new})
     return old
 
 
@@ -255,12 +263,12 @@ def transfer_plant(plant, device, from_user, to_user, to_slot=None, copy_conditi
                     )
 
             # 6) 사진 파일
-            photos = _plan_photos(plant, to_user.pk, to_slot)
-            result.photos_to_move = len(photos)
+            photo_files = _plan_photos(plant, to_user.pk, to_slot)
+            result.photos_to_move = len(photo_files)  # 파일 수(대표 사진 + 하루 GIF)
             if not dry_run:
                 target = photo_dir(to_user.pk, to_slot)
-                for photo in photos:
-                    old = _move_photo(photo, target, copied)
+                for photo, field in photo_files:
+                    old = _move_photo(photo, field, target, copied)
                     if old is None:
                         result.photos_missing += 1
                     else:

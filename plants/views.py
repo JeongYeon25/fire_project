@@ -283,24 +283,37 @@ def photo_delete(request, pk):
     photo = get_object_or_404(PlantPhoto.objects.select_related("plant"), pk=pk, plant__owner=request.user)
     slot = photo.plant.slot
     photo.image.delete(save=False)
+    if photo.animation:
+        photo.animation.delete(save=False)  # 기기 하루 사진에 붙은 하루 GIF도 함께
     photo.delete()
     messages.success(request, "사진을 지웠어요.")
     return redirect(reverse("plants:photos") + f"?plant={slot}")
 
 
-@app_view
-def photo_file(request, pk):
-    """사진 파일. 화분 주인만 볼 수 있다(media 폴더를 공개로 내보내지 않는다). 다른 사람·없는 파일은 404."""
+def _serve_photo(request, pk, field):
     photo = get_object_or_404(PlantPhoto.objects.select_related("plant"), pk=pk, plant__owner=request.user)
+    file = getattr(photo, field)
     try:
-        handle = photo.image.open("rb")
+        handle = file.open("rb")
     except (FileNotFoundError, ValueError):
         raise Http404("사진 파일이 없어요.") from None
-    content_type = mimetypes.guess_type(photo.image.name)[0] or "application/octet-stream"
+    content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
     response = FileResponse(handle, content_type=content_type)
     response["Cache-Control"] = "private, max-age=3600"
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@app_view
+def photo_file(request, pk):
+    """사진 파일. 화분 주인만 볼 수 있다(media 폴더를 공개로 내보내지 않는다). 다른 사람·없는 파일은 404."""
+    return _serve_photo(request, pk, "image")
+
+
+@app_view
+def photo_animation(request, pk):
+    """기기 하루 사진에 붙은 하루 GIF. photo_file과 같은 규칙(주인만, 없으면 404)."""
+    return _serve_photo(request, pk, "animation")
 
 
 @app_view

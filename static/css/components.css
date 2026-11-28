@@ -630,6 +630,9 @@ input[type="datetime-local"].input { min-height: 40px; }
 
 .photo-thumb img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 2px solid var(--line); border-radius: 6px; display: block; }
 .photo-thumb__cap { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+/* 기기 하루 사진에 하루 GIF가 붙어 있으면 오른쪽 위에 표시 */
+.photo-thumb { position: relative; }
+.photo-thumb__badge { position: absolute; top: 12px; right: 12px; padding: 1px 7px; background: var(--yellow); color: #3a2c33; border: 2px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 700; }
 .photo-big { width: 100%; max-height: 56vh; object-fit: contain; background: var(--paper); border: 2px solid var(--line); border-radius: 8px; display: block; }
 
 .empty {

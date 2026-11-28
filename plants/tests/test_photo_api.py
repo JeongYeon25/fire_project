@@ -140,6 +140,85 @@ class DevicePhotoApiTests(TestCase):
         self.assertEqual(res.status_code, 400)
         self.assertEqual(self.post(jpg(), taken_at="2026-01-01T12:00:00").json()["plant"], "D")  # 푼 전 시각은 D
 
+    # 하루 GIF: 그날 대표 사진에 붙고, 목록은 대표 사진·패널은 GIF
+    def test_daily_gif_needs_daily_photo_first(self):
+        res = self.post(gif(), kind="daily_gif")
+        self.assertEqual(res.status_code, 400)
+
+    def test_daily_gif_attached_to_that_days_photo(self):
+        self.post(jpg(), taken_at="2026-11-23T12:00:00")
+        self.post(jpg(), taken_at="2026-11-24T12:00:00")
+        res = self.post(gif(5), kind="daily_gif", taken_at="2026-11-24T12:00:00")
+        self.assertEqual(res.status_code, 201)
+        self.assertFalse(res.json()["replaced"])
+        photos = {timezone.localtime(p.taken_at).day: p for p in PlantPhoto.objects.filter(source="pi_daily")}
+        self.assertFalse(photos[23].animation)
+        self.assertTrue(photos[24].animation.name.startswith(f"photos/{self.owner.pk}/D/"))
+        with Image.open(photos[24].animation.path) as img:
+            self.assertEqual((img.format, img.n_frames), ("GIF", 5))
+        # 다시 보내면 바꿔 넣음
+        self.assertTrue(self.post(gif(2), kind="daily_gif", taken_at="2026-11-24T12:00:00").json()["replaced"])
+        self.assertEqual(PlantPhoto.objects.filter(source="pi_daily").count(), 2)
+
+    def test_daily_gif_must_be_gif(self):
+        self.post(jpg())
+        self.assertEqual(self.post(jpg(), kind="daily_gif").status_code, 400)
+
+    def test_list_shows_photo_panel_shows_gif(self):
+        self.post(jpg())
+        self.post(gif(), kind="daily_gif")
+        photo = PlantPhoto.objects.get(source="pi_daily")
+        self.client.force_login(self.owner)
+        page = self.client.get("/photos/")
+        self.assertContains(page, f"/photos/{photo.pk}/file/")
+        self.assertContains(page, "photo-thumb__badge")
+        panel = self.client.get(f"/photos/{photo.pk}/panel/")
+        self.assertContains(panel, f"/photos/{photo.pk}/gif/")
+        self.assertContains(panel, "대표 사진 크게 보기")
+        res = self.client.get(f"/photos/{photo.pk}/gif/")
+        self.assertEqual((res.status_code, res["Content-Type"]), (200, "image/gif"))
+        res.close()
+        # 다른 사람은 볼 수 없다
+        other = User.objects.create_user("other", password="plant-pass-77")
+        Profile.objects.create(user=other, crop=Crop.objects.get(slug="tomato"), onboarding_step=Profile.STEP_DONE, intro_seen_at=timezone.now())
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(f"/photos/{photo.pk}/gif/").status_code, 404)
+
+    def test_photo_without_gif_unchanged(self):
+        self.post(jpg())
+        photo = PlantPhoto.objects.get()
+        self.client.force_login(self.owner)
+        self.assertNotContains(self.client.get("/photos/"), "photo-thumb__badge")
+        self.assertNotContains(self.client.get(f"/photos/{photo.pk}/panel/"), "/gif/")
+        self.assertEqual(self.client.get(f"/photos/{photo.pk}/gif/").status_code, 404)
+
+    def test_deleting_photo_removes_gif_file(self):
+        self.post(jpg())
+        self.post(gif(), kind="daily_gif")
+        photo = PlantPhoto.objects.get(source="pi_daily")
+        path = photo.animation.path
+        self.client.force_login(self.owner)
+        self.client.post(f"/photos/{photo.pk}/delete/")
+        self.assertFalse(PlantPhoto.objects.filter(pk=photo.pk).exists())
+        self.assertFalse(os.path.exists(path))
+
+    def test_replaced_gif_and_replaced_daily_files_deleted_after_commit(self):
+        self.post(jpg())
+        self.post(gif(), kind="daily_gif")
+        first = PlantPhoto.objects.get().animation.path
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            self.post(gif(2), kind="daily_gif")
+        self.assertTrue(os.path.exists(first))  # 확정되기 전에는 남아 있다
+        for callback in callbacks:
+            callback()
+        self.assertFalse(os.path.exists(first))  # 바꿔 넣은 예전 GIF
+        second = PlantPhoto.objects.get().animation.path
+        self.assertTrue(os.path.exists(second))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post(jpg((10, 10, 10)), taken_at="2026-11-23T12:30:00")  # 같은 날 대표 사진을 다시 보내면
+        self.assertFalse(os.path.exists(second))  # 그 사진에 붙어 있던 GIF도 함께 지움
+        self.assertFalse(PlantPhoto.objects.get().animation)
+
     def test_replaced_file_deleted_only_after_commit(self):
         self.post(jpg())
         old = PlantPhoto.objects.get()

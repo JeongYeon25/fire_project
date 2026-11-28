@@ -385,10 +385,19 @@ class PlantPhoto(models.Model):
     # 누가 올렸나: ""=사람이 웹에서, pi_daily=라즈베리파이 하루 1장, pi_growth=라즈베리파이 성장 GIF(화분마다 최신 1개만)
     SOURCE_CHOICES = [("", "직접 올림"), ("pi_daily", "기기 하루 사진"), ("pi_growth", "기기 성장 GIF")]
     source = models.CharField("올린 곳", max_length=16, choices=SOURCE_CHOICES, blank=True, default="")
+    # 기기 하루 사진(pi_daily)에 붙는 그날의 하루 GIF(30분마다 찍은 사진). 목록에는 대표 사진, 누르면(사진 패널) 이 GIF.
+    animation = models.FileField("하루 GIF", upload_to=photo_upload_to, blank=True)
+
+    # 사진 한 장이 가진 파일 칸. 파일을 지우거나 옮기는 곳(삭제·화분 이동·지문)은 모두 이 목록을 쓴다.
+    FILE_FIELDS = ("image", "animation")
 
     class Meta:
         ordering = ["-taken_at"]
         verbose_name = verbose_name_plural = "화분 사진"
+
+    def file_names(self):
+        """저장된 파일 이름(빈 칸 제외)."""
+        return [getattr(self, f).name for f in self.FILE_FIELDS if getattr(self, f)]
 
     @property
     def day_number(self):

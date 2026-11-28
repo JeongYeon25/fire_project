@@ -191,6 +191,17 @@ class PlantDeleteTests(TestCase):
         other = self.fill(self.b)
         self.assertTrue(Path(other.image.path).exists())  # 다른 화분 사진은 그대로
 
+    def test_daily_gif_file_removed_with_plant(self):
+        photo = self.fill(self.a)
+        photo.source = "pi_daily"
+        photo.animation.save("day.gif", ContentFile(b"gif-bytes"), save=True)
+        gif_path = Path(photo.animation.path)
+        self.assertTrue(gif_path.exists())
+        self.delete(self.a)
+        self.assertFalse(gif_path.exists())
+        self.assertFalse(Path(photo.image.path).exists())
+        self.assertFalse(gif_path.parent.exists())
+
     def test_missing_photo_file_does_not_break_delete(self):
         photo = self.fill(self.a)
         Path(photo.image.path).unlink()

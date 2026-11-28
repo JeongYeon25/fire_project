@@ -99,8 +99,8 @@ class Command(BaseCommand):
             f"LCD 일기 {r.device_lcd_diaries}개, 방문 {r.device_visits}개"
         )
         if dry:
-            w(f"  새 폴더로 옮길 사진 파일: {r.photos_to_move}장")
+            w(f"  새 폴더로 옮길 사진 파일(하루 GIF 포함): {r.photos_to_move}개")
         else:
-            w(f"  새 폴더로 옮긴 사진 파일: {r.photos_moved}장" + (f", 파일 없음 {r.photos_missing}장" if r.photos_missing else ""))
+            w(f"  새 폴더로 옮긴 사진 파일(하루 GIF 포함): {r.photos_moved}개" + (f", 파일 없음 {r.photos_missing}개" if r.photos_missing else ""))
         if opts["copy_condition_time"]:
             w(f"  실험 조건 변경 시각 복사: {'예' if r.condition_copied else '아니요(없거나 이미 같음)'}")

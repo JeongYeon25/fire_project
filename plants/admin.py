@@ -7,6 +7,7 @@ from alerts.services import release_unlinked_sensor_alerts
 
 from .devices import ArchivedDeviceError, rebuild_device, record_link_change
 from .models import ChannelPeriod, Crop, SoilCalibration, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, TodoCheck
+from .removal import delete_photo_rows as _delete_photo_rows
 
 
 @admin.register(Crop)
@@ -143,8 +144,19 @@ class DeviceReadingAdmin(admin.ModelAdmin):
 
 @admin.register(PlantPhoto)
 class PlantPhotoAdmin(admin.ModelAdmin):
-    list_display = ["plant", "taken_at"]
-    list_filter = ["plant__owner", "plant__slot"]
+    list_display = ["plant", "taken_at", "source", "has_animation"]
+    list_filter = ["plant__owner", "plant__slot", "source"]
+
+    @admin.display(boolean=True, description="하루 GIF")
+    def has_animation(self, obj):
+        return bool(obj.animation)
+
+    def delete_model(self, request, obj):
+        """관리자에서 지워도 파일(대표 사진·하루 GIF)을 함께 지운다(확정된 뒤)."""
+        _delete_photo_rows([obj])
+
+    def delete_queryset(self, request, queryset):
+        _delete_photo_rows(list(queryset))
 
 
 admin.site.register(TodoCheck)

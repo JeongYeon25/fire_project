@@ -5,7 +5,7 @@
 남기는 것: 기기 원시값(DeviceReading — 기기의 것), 하루 질문 수(ChatUsage — 사용자의 것).
 기기 채널은 FK가 SET_NULL이라 연결만 풀리고 채널 행은 남는다(지운 시각까지를 연결 기록 ChannelPeriod로 남김). 화분과 그 센서 알림이 함께 지워지므로
 '센서 연결 전'(is_released) 처리나 열린 센서 알림 정리와 충돌하지 않는다.
-사진 파일은 DB 삭제가 확정된 뒤(on_commit) 지운다.
+사진 파일(대표 사진·하루 GIF)은 DB 삭제가 확정된 뒤(on_commit) 지운다.
 """
 
 import logging
@@ -68,12 +68,23 @@ def _delete_files(storage, names):
             pass
 
 
+def delete_photo_rows(photos):
+    """사진 행을 지우고 파일(대표 사진·하루 GIF)은 DB 삭제가 확정된 뒤 지운다."""
+    from .models import PlantPhoto
+
+    names = [name for photo in photos for name in photo.file_names()]
+    storage = PlantPhoto._meta.get_field("image").storage
+    for photo in photos:
+        photo.delete()
+    transaction.on_commit(lambda: _delete_files(storage, names))
+
+
 def delete_plant(plant):
     """화분과 그 기록을 완전히 지운다. 지운 건수를 돌려준다. 되돌릴 수 없다."""
     with transaction.atomic():
         plant = Plant.objects.select_for_update().get(pk=plant.pk)
         counts = plant_delete_counts(plant)
-        photos = list(plant.photos.exclude(image="").values_list("image", flat=True))
+        photos = [name for photo in plant.photos.all() for name in photo.file_names()]  # 대표 사진 + 하루 GIF
         storage = plant.photos.model._meta.get_field("image").storage
 
         DiaryEntry.objects.filter(owner_id=plant.owner_id, plant=plant).delete()

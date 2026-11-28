@@ -1,6 +1,11 @@
 {% load plant_ui %}
 <div class="panel" style="--title: var(--t-purple)">
+  {% if photo.animation %}
+  <img class="photo-big" src="{% url 'plants:photo_animation' photo.pk %}" alt="{{ photo.plant.title }} {{ photo.day_number }}일차 하루 동안의 모습 (움직이는 사진)">
+  <p class="small muted" style="margin-top:6px">하루 동안의 모습 · 30분마다 찍은 사진 · <a href="{% url 'plants:photo_file' photo.pk %}" target="_blank" rel="noopener">대표 사진 크게 보기</a></p>
+  {% else %}
   <img class="photo-big" src="{% url 'plants:photo_file' photo.pk %}" alt="{{ photo.plant.title }} {{ photo.day_number }}일차 사진">
+  {% endif %}
 
   <div class="sensor-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px">
     <div class="sensor-tile">

@@ -24,6 +24,7 @@
     {% for photo in photos %}
     <button type="button" class="photo-thumb" data-panel-url="{% url 'plants:photo_panel' photo.pk %}" data-panel-title="{{ photo.plant.title }} · {{ photo.day_number }}일차 · {{ photo.taken_at|date:'n월 j일 H:i' }}" data-panel-color="purple">
       <img src="{% url 'plants:photo_file' photo.pk %}" alt="{{ photo.plant.title }} {{ photo.day_number }}일차 사진" loading="lazy">
+      {% if photo.animation %}<span class="photo-thumb__badge" title="누르면 하루 동안의 모습이 움직여요">하루 GIF</span>{% endif %}
       <span class="photo-thumb__cap"><span class="dot" style="--c: {{ photo.plant.color }}"></span>{{ photo.plant.title }} · {{ photo.day_number }}일차</span>
     </button>
     {% endfor %}

@@ -119,7 +119,7 @@ class TransferPlantTests(TestCase):
             "owners": [list(m.objects.order_by("pk").values_list("pk", "owner_id")) for m in (DiaryEntry, Task, ChatMessage, TalkMessage)],
             "todo": list(TodoCheck.objects.order_by("pk").values_list("pk", "owner_id", "key")),
             "profile": Profile.objects.get(user=self.new).condition_changed_at,
-            "photos": list(PlantPhoto.objects.values_list("pk", "image")),
+            "photos": list(PlantPhoto.objects.values_list("pk", "image", "animation")),
             "files": sorted(os.path.relpath(os.path.join(r, f), MEDIA) for r, _, fs in os.walk(MEDIA) for f in fs),
         }
 
@@ -129,7 +129,7 @@ class TransferPlantTests(TestCase):
         self.assertEqual(self.snapshot(), before)
         self.assertIn("미리 보기", out)
         self.assertIn("분리할 과거 값(pi-01에서 온 값, 값은 그대로): 20행", out)
-        self.assertIn("새 폴더로 옮길 사진 파일: 1장", out)
+        self.assertIn("새 폴더로 옮길 사진 파일(하루 GIF 포함): 1개", out)
         for secret in ("토토 일기", "잎끝이노래졌어요", "토토야반가워", self.raw_key, "old@example.com", "new@example.com", "350"):
             self.assertNotIn(secret, out)
 
@@ -321,6 +321,71 @@ class TransferPlantTests(TestCase):
         text = out.getvalue()
         self.assertIn("    기기 값이 다른 주인 화분에: 0건 (전 0)", text)
         self.assertIn("    연결 기록이 다른 주인 화분에(옮긴 화분의 지난 구간, 계산에는 안 씀): 1건 (전 0)", text)
+
+    def add_daily_gif(self):
+        self.photo.animation.save("day1.gif", ContentFile(b"gif-bytes"), save=True)
+        return self.photo.animation.path
+
+    def test_daily_gif_file_moves_with_photo(self):
+        old_path = self.add_daily_gif()
+        out = self.run_cmd("--dry-run")
+        self.assertIn("새 폴더로 옮길 사진 파일(하루 GIF 포함): 2개", out)
+        self.assertTrue(os.path.exists(old_path))
+        out = self.run_cmd()
+        self.assertIn("새 폴더로 옮긴 사진 파일(하루 GIF 포함): 2개", out)
+        self.photo.refresh_from_db()
+        target = f"photos/{self.new.pk}/D/"
+        self.assertTrue(self.photo.image.name.startswith(target))
+        self.assertTrue(self.photo.animation.name.startswith(target))
+        with self.photo.animation.open("rb") as f:
+            self.assertEqual(f.read(), b"gif-bytes")
+        self.assertFalse(os.path.exists(old_path))
+        self.assertFalse(os.path.exists(os.path.join(MEDIA, "photos", str(self.old.pk), "D")))
+        # 새 주인이 하루 GIF를 본다
+        self.client.force_login(self.new)
+        res = self.client.get(reverse("plants:photo_animation", args=[self.photo.pk]))
+        self.assertEqual(res.status_code, 200)
+        res.close()
+        # 다시 실행해도 같음
+        self.assertIn("새 폴더로 옮길 사진 파일(하루 GIF 포함): 0개", self.run_cmd("--dry-run"))
+
+    def test_daily_gif_to_other_slot(self):
+        self.add_daily_gif()
+        self.run_cmd(to_slot="C")
+        self.photo.refresh_from_db()
+        self.assertTrue(self.photo.animation.name.startswith(f"photos/{self.new.pk}/C/"))
+
+    def test_daily_gif_in_fingerprint(self):
+        path = os.path.join(MEDIA, "fp_gif.json")
+        call_command("transfer_fingerprint", "--user", "8jo", "--user", "8jo2", "--save", path, stdout=StringIO())
+        self.add_daily_gif()
+        out = StringIO()
+        call_command("transfer_fingerprint", "--user", "8jo", "--user", "8jo2", "--compare", path, stdout=out)
+        self.assertIn("사진 파일(대표 사진+하루 GIF)", out.getvalue())
+        self.assertIn("[개수 다름: 1→2]", out.getvalue())  # GIF를 붙이면 파일 수·해시가 달라진다
+        # 붙인 뒤 저장 → 옮김 → 비교: 같음
+        call_command("transfer_fingerprint", "--user", "8jo", "--user", "8jo2", "--save", path, stdout=StringIO())
+        self.run_cmd()
+        out = StringIO()
+        call_command("transfer_fingerprint", "--user", "8jo", "--user", "8jo2", "--compare", path, stdout=out)
+        line = next(l for l in out.getvalue().splitlines() if "사진 파일(대표 사진+하루 GIF)" in l and ": 2" in l)
+        self.assertTrue(line.endswith("[같음]"), line)
+
+    def test_failure_after_gif_copy_rolls_back(self):
+        self.add_daily_gif()
+        before = self.snapshot()
+        real = transfer_module._move_photo
+        calls = []
+
+        def fail_on_second(*args, **kwargs):
+            real(*args, **kwargs)
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError("중간 실패")
+
+        with mock.patch.object(transfer_module, "_move_photo", fail_on_second), self.assertRaises(RuntimeError):
+            self.run_cmd()
+        self.assertEqual(self.snapshot(), before)
 
     def test_failure_rolls_back_db_and_copied_files(self):
         before = self.snapshot()
