@@ -15,6 +15,11 @@
       <a href="{% url 'diary:index' %}" {% if nav == "diary" %}aria-current="page"{% endif %}>{% menu_icon "diary" %}<span>다이어리</span></a>
       <a class="nav__desktop" href="{% url 'plants:devices' %}" {% if nav == "devices" %}aria-current="page"{% endif %}>{% menu_icon "devices" %}<span>내 기기</span></a>
       <a href="{% url 'alerts:settings' %}" {% if nav == "alerts" %}aria-current="page"{% endif %}>{% menu_icon "alerts" %}<span class="nav__long">알림·설정</span><span class="nav__short">알림</span></a>
+      {% comment %}LCD 세로 메뉴에서만 보인다(PC는 아래 "내 정보"의 로그아웃, 모바일 하단 탭은 알림·설정 화면의 로그아웃).{% endcomment %}
+      <form class="nav__logout" method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit">{% menu_icon "logout" %}<span>로그아웃</span></button>
+      </form>
     </div>
     <div class="side__me">
       <span class="muted">내 정보</span>

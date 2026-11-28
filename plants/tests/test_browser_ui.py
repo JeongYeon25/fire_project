@@ -180,3 +180,80 @@ class CropAnimationBrowserTests(ChatTestCase):
         result = run_browser(self.page("/home/"), flags=["--force-prefers-reduced-motion"])
         self.assertTrue(result)
         self.assertTrue(all(r["anim"] == "none" for r in result), result)
+
+
+SIDE_PROBE = """
+<script>
+setTimeout(function () {
+  var side = document.querySelector('.side');
+  var items = Array.prototype.filter.call(side.querySelectorAll('.nav a, button'), function (el) {
+    var s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' && el.getBoundingClientRect().height > 0;
+  }).map(function (el) {
+    var r = el.getBoundingClientRect();
+    var label = el.querySelector('.nav__short') && getComputedStyle(el.querySelector('.nav__long') || el).display === 'none'
+      ? el.querySelector('.nav__short').textContent : (el.querySelector('.nav__long') || el).textContent;
+    return { label: label.trim(), inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
+  });
+  var pre = document.createElement('pre');
+  pre.id = 'js-result';
+  pre.textContent = JSON.stringify({ items: items, overflow: side.scrollHeight - side.clientHeight, vw: innerWidth, vh: innerHeight });
+  document.body.appendChild(pre);
+}, 200);
+</script>
+"""
+
+APP_PAGES = ["/home/", "/plants/", "/graph/", "/photos/", "/diary/", "/alerts/", "/devices/"]
+PC_ITEMS = ["홈", "내 식물", "그래프", "사진첩", "다이어리", "내 기기", "알림·설정", "로그아웃"]
+LCD_ITEMS = ["홈", "내 식물", "그래프", "사진첩", "다이어리", "내 기기", "알림", "로그아웃"]
+
+
+class SidebarBrowserTests(ChatTestCase):
+    """사이드 메뉴의 모든 항목(내 기기·로그아웃 포함)이 페이지마다 같고, 스크롤 없이 화면 안에 보인다."""
+
+    def setUp(self):
+        if BROWSER is None:
+            self.skipTest("Chrome/Edge가 없어 브라우저 테스트를 건너뛰어요.")
+        super().setUp()
+
+    def page(self, url):
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200, url)
+        text = res.content.decode()
+        text = re.sub(r'<link rel="stylesheet" href="/static/css/([a-z]+\.css)[^"]*">', lambda m: "<style>" + css(m.group(1)) + "</style>", text)
+        text = re.sub(r"<link\b[^>]*>", "", text)
+        text = re.sub(r"<script\b[^>]*\bsrc=[^>]*></script>", "", text)
+        return text.replace("</body>", SIDE_PROBE + "</body>")
+
+    def assert_all_visible(self, size, expected, viewport_height=None):
+        for url in APP_PAGES:
+            with self.subTest(url=url, size=size):
+                result = run_browser(self.page(url), size=size)
+                if viewport_height:
+                    self.assertEqual(result["vh"], viewport_height)
+                self.assertEqual([i["label"] for i in result["items"]], expected)
+                self.assertTrue(all(i["inside"] for i in result["items"]), result["items"])
+                self.assertLessEqual(result["overflow"], 0, "사이드 메뉴가 스크롤돼요")
+
+    def test_pc_1280x720_shows_every_item_on_every_page(self):
+        self.assert_all_visible((1280, 720), PC_ITEMS)
+
+    def test_lcd_800x480_shows_every_item_on_every_page(self):
+        """라즈베리파이 LCD(전체 화면 800x480). 헤드리스 창은 브라우저 틀만큼 화면이 작아서 창을 100px 크게 연다."""
+        self.client.get("/home/?lcd=1")  # 세션에 LCD 모드 기억
+        self.assert_all_visible((800, 580), LCD_ITEMS, viewport_height=480)
+
+    def test_lcd_mode_on_laptop_1280x720(self):
+        self.client.get("/home/?lcd=1")
+        self.assert_all_visible((1280, 720), LCD_ITEMS)
+
+
+class MobileNavTests(ChatTestCase):
+    """모바일 하단 탭(6칸)에는 내 기기·로그아웃이 없고, 알림 탭의 알림·설정 화면에서 들어간다."""
+
+    def test_settings_page_has_devices_link_and_logout(self):
+        html = self.client.get("/alerts/").content.decode()
+        main = html[html.index('<main class="main"'):]
+        self.assertIn('href="/devices/"', main)
+        self.assertIn("내 기기(센서) 관리", main)
+        self.assertIn('action="/logout/"', main)

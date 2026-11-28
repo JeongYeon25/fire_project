@@ -25,31 +25,40 @@
 .is-lcd .side__logo,
 .is-lcd .side__me { display: none; }
 
+/* 항목 8개(내 기기·로그아웃 포함)를 위에서부터 촘촘히. 높이에 맞춰 벌리지 않고, 넘치면 메뉴 안에서 스크롤(.side overflow-y) */
 .is-lcd .nav {
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
-  height: 100%;
-  gap: 0;
+  gap: 2px;
   padding: 4px;
 }
 
-.is-lcd .nav a {
+.is-lcd .nav a,
+.is-lcd .nav__logout button {
+  display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 60px;
+  width: 100%;
+  min-height: 52px;
   margin: 0;
   padding: 4px 2px;
+  border: 2px solid transparent;
   border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
   font-size: 12px;
   text-align: center;
+  cursor: pointer;
 }
 
+.is-lcd .nav__logout { display: block; margin: 0; }
+.is-lcd .nav__logout button:hover { background: var(--paper); border-color: var(--dash); }
 .is-lcd .nav a[aria-current="page"] { box-shadow: 0 2px 0 var(--line); }
 .is-lcd .nav__long { display: none; }
 .is-lcd .nav__short { display: inline; }
-.is-lcd .nav a.nav__desktop { display: none; }  /* 내 기기는 알림·설정에서 들어간다 (모바일과 같음) */
 
 /* 본문 */
 .is-lcd .main {
