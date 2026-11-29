@@ -195,7 +195,10 @@ def device_diary_now(request, pk):
         messages.info(request, f"일기는 {settings.DIARY_COOLDOWN_MINUTES}분에 한 번만 만들 수 있어요. 잠시 뒤 다시 눌러 주세요.")
         return redirect(back)
     result = diary_service.generate_diary(device, trigger="web", force=True)
-    level, text = DIARY_MESSAGES.get(result.status, DIARY_MESSAGES[diary_service.FAILED])
+    if result.status == diary_service.FAILED and result.error_kind == "quota":
+        level, text = "error", "식물 일기의 이번 사용량이 모두 찼어요. 관리자에게 알려 주세요. 전에 만든 일기는 그대로 있어요."
+    else:
+        level, text = DIARY_MESSAGES.get(result.status, DIARY_MESSAGES[diary_service.FAILED])
     getattr(messages, level)(request, text)
     return redirect(back)
 

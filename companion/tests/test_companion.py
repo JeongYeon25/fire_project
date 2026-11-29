@@ -488,6 +488,16 @@ class WebTests(Base):
         self.assertContains(res, "일기를 만들지 못했어요")
         self.assertNotContains(res, "auth")
 
+    def test_make_now_quota_message(self):
+        quota = (429, b'{"error": {"message": "BODY-SECRET", "code": "credit_balance_exhausted", "type": "insufficient_quota"}}')
+        with mock.patch.object(llm, "_send", FakeSend(quota)), \
+                self.assertLogs("companion", level="WARNING"), self.assertLogs("advisor", level="WARNING"):
+            res = self.client.post(f"/devices/{self.device.pk}/diary/", follow=True)
+        self.assertContains(res, "식물 일기의 이번 사용량이 모두 찼어요")
+        self.assertNotContains(res, "BODY-SECRET")
+        run = DiaryRun.objects.get()
+        self.assertEqual((run.ok, run.error_kind, run.llm_calls), (False, "quota", 1))
+
     def test_make_now_permissions(self):
         self.assertEqual(self.client.post(f"/devices/{self.other_device.pk}/diary/").status_code, 404)
         self.assertEqual(self.client.get(f"/devices/{self.device.pk}/diary/").status_code, 405)

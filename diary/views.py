@@ -85,6 +85,7 @@ TALK_DIARY_MESSAGES = {
     talk_diary.GLOBAL_LIMIT: ("error", "오늘은 대화 일기 요청이 많아 여기까지 받을게요. 내일 다시 써 주세요."),
     talk_diary.FAILED: ("error", "일기를 쓰지 못했어요. 잠시 후 다시 눌러 주세요. 전에 쓴 일기는 그대로 있어요."),
 }
+TALK_DIARY_QUOTA = ("error", "대화 일기의 이번 사용량이 모두 찼어요. 관리자에게 알려 주세요. 전에 쓴 일기는 그대로 있어요.")
 
 
 @app_view
@@ -97,6 +98,9 @@ def talk_diary_make(request):
     if result.status == talk_diary.MADE:
         messages.success(request, "오늘 대화로 쓴 일기를 바꿨어요." if result.replaced else "오늘 대화로 일기를 썼어요.")
     else:
-        level, text = TALK_DIARY_MESSAGES.get(result.status, TALK_DIARY_MESSAGES[talk_diary.FAILED])
+        if result.status == talk_diary.FAILED and result.error == "quota":
+            level, text = TALK_DIARY_QUOTA
+        else:
+            level, text = TALK_DIARY_MESSAGES.get(result.status, TALK_DIARY_MESSAGES[talk_diary.FAILED])
         getattr(messages, level)(request, text)
     return redirect(reverse("diary:index") + f"?plant={plant.slot}")

@@ -68,6 +68,7 @@ class Result:
     status: str
     entry: DiaryEntry | None = None
     replaced: bool = False
+    error: str = ""  # FAILED일 때 LLM 오류 종류(quota 등). 형식 오류면 "invalid"
 
 
 def provider_label():
@@ -212,7 +213,7 @@ def write_talk_diary(user, plant, now=None):
             reply = llm.complete(SYSTEM_PROMPT, messages, max_output_tokens=settings.TALK_DIARY_MAX_OUTPUT_TOKENS)
         except llm.LLMError as exc:
             logger.warning("대화 일기 실패 kind=%s", exc.kind)
-            return Result(FAILED)
+            return Result(FAILED, error=exc.kind)
         try:
             diary = clean_reply(reply, talk_text)
             break
@@ -220,6 +221,6 @@ def write_talk_diary(user, plant, now=None):
             logger.warning("대화 일기 형식 오류 kind=%s attempt=%s", exc, attempt + 1)
             messages = messages + [llm.Message("assistant", reply[:DIARY_MAX * 2]), llm.Message("user", RETRY_NOTE)]
     if diary is None:
-        return Result(FAILED)
+        return Result(FAILED, error="invalid")
     entry, replaced = _save(user, plant, today(now), diary, now)
     return Result(MADE, entry, replaced)

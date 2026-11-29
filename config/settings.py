@@ -234,6 +234,11 @@ LLM_TIMEOUT_SECONDS = env_int("LLM_TIMEOUT_SECONDS", 20)
 LLM_MAX_OUTPUT_TOKENS = env_int("LLM_MAX_OUTPUT_TOKENS", 1000)
 # 추론 강도(지원하는 모델만). 비우면 보내지 않는다.
 LLM_REASONING_EFFORT = os.environ.get("LLM_REASONING_EFFORT", "low").strip().lower()
+# 이미지 질문(사진 상담). detail은 low/high/auto/original 중 하나(그 밖의 값은 low). 시간 제한은 gunicorn timeout(60초)보다 짧게.
+LLM_IMAGE_DETAIL = os.environ.get("LLM_IMAGE_DETAIL", "low").strip().lower()
+LLM_IMAGE_TIMEOUT_SECONDS = env_int("LLM_IMAGE_TIMEOUT_SECONDS", 40)
+LLM_IMAGE_MAX_BYTES = 2 * 1024 * 1024  # 보내기 전 이미지 1장(1024px JPEG면 보통 수백 KB). 공식 문서에 1장 한도가 없어 우리가 정한 값
+LLM_IMAGE_MAX_COUNT = 1  # 질문 한 번에 사진 1장
 # 하루(서울 날짜) 질문 한도. 0이면 제한 없음. 켜져 있으면 답을 받지 못한 질문도 센다.
 CHAT_DAILY_LIMIT = env_int("CHAT_DAILY_LIMIT", 0)  # 사용자당
 CHAT_GLOBAL_DAILY_LIMIT = env_int("CHAT_GLOBAL_DAILY_LIMIT", 0)  # 서비스 전체
