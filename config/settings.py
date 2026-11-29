@@ -258,6 +258,12 @@ DIARY_DAILY_CALL_LIMIT = env_int("DIARY_DAILY_CALL_LIMIT", 4)  # 기기 하나�
 DIARY_GLOBAL_DAILY_CALL_LIMIT = env_int("DIARY_GLOBAL_DAILY_CALL_LIMIT", 10)  # 서비스 전체 하루 상한
 DIARY_MAX_OUTPUT_TOKENS = env_int("DIARY_MAX_OUTPUT_TOKENS", 1500)
 DIARY_COOLDOWN_MINUTES = 10  # 내 기기 화면 "오늘 일기 지금 만들기" 기기당 간격
+
+# 식물과 대화로 쓰는 일기(diary/talk_diary.py). 버튼 한 번 = 1회(형식이 틀려 한 번 더 묻는 것도 그 1회 안), 실패도 센다. 0이면 제한 없음.
+TALK_DIARY_DAILY_LIMIT = env_int("TALK_DIARY_DAILY_LIMIT", 3)  # 사용자당
+TALK_DIARY_GLOBAL_DAILY_LIMIT = env_int("TALK_DIARY_GLOBAL_DAILY_LIMIT", 50)  # 서비스 전체
+TALK_DIARY_MAX_OUTPUT_TOKENS = env_int("TALK_DIARY_MAX_OUTPUT_TOKENS", 1200)
+TALK_DIARY_PAIRS = 20  # 일기 재료로 쓰는 그날 대화(말+답) 쌍, 최근 것부터
 VISIT_KEEP_DAYS = 30  # 방문 기록 보관 기간
 
 # 알림 메일 (alerts/emails.py). EMAIL_HOST가 비어 있으면 실제로 보내지 않고 터미널에 출력한다.

@@ -19,6 +19,23 @@
       {% endfor %}
       <div class="form-actions"><button class="btn" type="submit">남기기</button></div>
     </form>
+    {% if talk_diary_on and plants %}
+    <div class="talk-diary" id="talk-diary">
+      <h3 class="talk-diary__title">오늘 대화로 일기 쓰기</h3>
+      <p class="small muted">오늘 식물과 나눈 대화를 식물이 일기로 정리해요. 같은 날 다시 쓰면 그날 대화 일기가 새 일기로 바뀌어요.</p>
+      <form method="post" action="{% url 'diary:talk' %}" data-confirm="오늘 나눈 대화로 일기를 쓸까요? 오늘 쓴 대화 일기가 있으면 새 일기로 바뀌어요.">
+        {% csrf_token %}
+        <div class="field">
+          <label for="talk-diary-plant">화분</label>
+          <select id="talk-diary-plant" name="plant">
+            {% for plant in plants %}<option value="{{ plant.pk }}" {% if plant == talk_diary_plant %}selected{% endif %}>{{ plant.title }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-actions"><button class="btn btn--small" type="submit">대화로 일기 쓰기</button></div>
+      </form>
+      <p class="chat-privacy">오늘 나눈 대화가 {{ ai_company }}로 전송돼 일기로 정리돼요.</p>
+    </div>
+    {% endif %}
   </section>
 
   <div class="diary-side">
@@ -33,11 +50,12 @@
     {% if entries %}
     <ul class="diary-list">
       {% for entry in entries %}
-      <li class="diary-entry {% if entry.is_auto %}diary-entry--auto{% endif %}">
+      <li class="diary-entry {% if entry.is_auto %}diary-entry--auto{% endif %}{% if entry.is_talk %} diary-entry--talk{% endif %}">
         <div class="diary-entry__meta">
           <time datetime="{{ entry.created_at|date:'c' }}"><strong>{{ entry.created_at|date:"n월 j일 H:i" }}</strong></time>
           {% if entry.plant %}<span class="tag tag--slot"><span class="dot" style="--c: {{ entry.plant.color }}"></span> {{ entry.plant.title }}</span>{% endif %}
           {% if entry.is_auto %}<span class="tag">자동 기록</span>{% endif %}
+          {% if entry.is_talk %}<span class="tag">식물과 대화로 쓴 일기</span>{% endif %}
         </div>
         <p>{{ entry.content }}</p>
       </li>

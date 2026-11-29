@@ -121,6 +121,7 @@
       var has = log.children.length > 0;
       empty.hidden = has;
       tools.hidden = !has;
+      root.querySelectorAll("p[data-talk-diary]").forEach(function (p) { p.hidden = !has; });
       if (fillOnly) suggestBox.hidden = has; // 식물과 대화: 추천 말은 대화가 비었을 때만
     }
 
@@ -164,6 +165,8 @@
     function select(radio) {
       radio.checked = true;
       save(radio.value);
+      // 대화 일기 버튼(식물과 대화 창)은 지금 고른 화분으로 보낸다
+      root.querySelectorAll("[data-chat-plant-field]").forEach(function (f) { f.value = radio.value; });
       showSpeaker(radio);
       error.textContent = "";
       var seq = ++historySeq;

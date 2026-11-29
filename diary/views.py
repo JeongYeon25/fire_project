@@ -1,15 +1,18 @@
 from django import forms
 from django.conf import settings
 from django.contrib import messages
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from accounts.decorators import app_view
+from advisor import llm
 from companion.models import DeviceDiary
 from companion.services import diary_plant_for
 from plants.models import SensorDevice
 from plants.views import my_plants
 
+from . import talk_diary
 from .models import DiaryEntry
 
 
@@ -66,7 +69,34 @@ def diary(request):
         "cooldown": settings.DIARY_COOLDOWN_MINUTES,
         "plant_diaries": plant_diaries.order_by("-date", "-created_at")[:30],
         "plants": my_plants(request.user),
+        "talk_diary_on": llm.is_enabled(),
+        "talk_diary_plant": my_plants(request.user).filter(slot=slot).first() if slot else None,
+        "ai_company": talk_diary.provider_label(),
         "slot": slot,
         "nav": "diary",
     }
     return render(request, "diary/diary.html", context)
+
+
+TALK_DIARY_MESSAGES = {
+    talk_diary.NO_TALK: ("info", "오늘 나눈 대화가 없어요. 홈의 식물과 대화에서 먼저 이야기해 보세요."),
+    talk_diary.DISABLED: ("info", "대화 일기는 준비 중이에요."),
+    talk_diary.LIMIT: ("error", "오늘 대화 일기는 여기까지 쓸 수 있어요. 내일 다시 써 주세요."),
+    talk_diary.GLOBAL_LIMIT: ("error", "오늘은 대화 일기 요청이 많아 여기까지 받을게요. 내일 다시 써 주세요."),
+    talk_diary.FAILED: ("error", "일기를 쓰지 못했어요. 잠시 후 다시 눌러 주세요. 전에 쓴 일기는 그대로 있어요."),
+}
+
+
+@app_view
+@require_POST
+def talk_diary_make(request):
+    """오늘 식물과 나눈 대화로 일기 쓰기(식물 말투). 내 화분만(다른 사람 화분은 404). 끝나면 그 화분의 다이어리로."""
+    pk = request.POST.get("plant", "")
+    plant = get_object_or_404(my_plants(request.user).select_related("crop"), pk=pk if pk.isdigit() else 0)
+    result = talk_diary.write_talk_diary(request.user, plant)
+    if result.status == talk_diary.MADE:
+        messages.success(request, "오늘 대화로 쓴 일기를 바꿨어요." if result.replaced else "오늘 대화로 일기를 썼어요.")
+    else:
+        level, text = TALK_DIARY_MESSAGES.get(result.status, TALK_DIARY_MESSAGES[talk_diary.FAILED])
+        getattr(messages, level)(request, text)
+    return redirect(reverse("diary:index") + f"?plant={plant.slot}")

@@ -798,6 +798,12 @@ input[type="datetime-local"].input { min-height: 40px; }
 
 /* ── 식물이 쓴 일기(LCD 화면용, 읽기 전용) ── */
 .diary-entry--plant { background: var(--soft-lavender, #e8defc); }
+.diary-entry--talk { background: var(--soft-pink); }
+/* 다이어리 쓰기 창 아래 "오늘 대화로 일기 쓰기", 식물과 대화 창의 같은 버튼 */
+.talk-diary { margin-top: 16px; padding-top: 12px; border-top: 2px dashed var(--dash); }
+.talk-diary__title { font-size: 15px; margin: 0 0 4px; }
+.chat-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.talk-diary-form { display: inline; }
 .plant-lines { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 6px 0 0; }
 .plant-lines dt { font-weight: 700; }
 .plant-lines dd { margin: 0; word-break: keep-all; }

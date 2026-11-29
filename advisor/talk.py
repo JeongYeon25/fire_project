@@ -56,6 +56,13 @@ GREETING_STATE = {
 EMOJI_RE = re.compile("[🀀-🫿☀-➿⬀-⯿️‍]")
 
 
+def provider_label():
+    """안내 문구에 쓰는 AI 회사 이름(대화 일기 안내). diary.talk_diary.provider_label과 같은 값."""
+    from diary.talk_diary import provider_label as label
+
+    return label()
+
+
 def greeting(plant, status, now=None):
     """첫 인사 한 줄. 센서 연결 전·끊김이면 기분(방문) 대신 상태 문장만."""
     now = now or timezone.now()
@@ -180,4 +187,5 @@ def panel_context(user, plant, status=None):
         "greeting": greeting(plant, status),
         "max_len": settings.TALK_INPUT_MAX,
         "disabled_text": DISABLED_TEXT,
+        "ai_company": provider_label(),
     }
