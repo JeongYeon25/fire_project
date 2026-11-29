@@ -466,3 +466,41 @@ class TodoCheck(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["owner", "date", "key"], name="unique_todo_check_owner")]
         verbose_name = verbose_name_plural = "할 일 체크"
+
+
+PAIR_CODE_LEN = 6
+PAIR_CODE_MINUTES = 10
+
+
+class PairingCode(models.Model):
+    """기기 연결 코드 — 새 라즈베리파이를 키 입력 없이 내 계정에 연결한다 (plants/pairing.py).
+
+    1. 파이가 기기 키를 스스로 만들고, 그 해시(key_hash)와 확인 값(token)을 보내 6자리 코드를 받는다.
+       서버는 키 원문을 모른다(기기 키를 해시로만 두는 SensorDevice와 같은 방식). token도 해시로만 둔다.
+    2. 사용자가 웹 '내 기기'에서 코드와 화분을 입력하면 그 계정의 새 기기를 만들고 key_hash를 그대로 기기 키로 쓴다.
+       채널 연결은 '내 기기' 채널 연결과 같은 코드(DeviceChannelForm)로 한다.
+    3. 파이는 token으로 연결됐는지 묻다가, 연결되면 기기 ID와 작물 이름을 받아 일을 시작한다.
+    코드는 10분 뒤 만료, 한 번만. 만료 하루 뒤 행을 지운다(purge_pairing_codes, 시작 요청 때도).
+    기기 FK는 SET_NULL — 기기를 지워도 이 행은 남지만 사용자·화분과는 이어지지 않는다.
+    """
+
+    code = models.CharField("연결 코드", max_length=PAIR_CODE_LEN, db_index=True)
+    token_hash = models.CharField("확인 값 해시", max_length=64, unique=True)
+    key_hash = models.CharField("기기 키 해시", max_length=64)
+    key_prefix = models.CharField("키 앞 6글자", max_length=DEVICE_KEY_PREFIX_LEN, blank=True)
+    channel = models.PositiveSmallIntegerField("토양수분 채널", default=1, choices=[(1, "soil1"), (2, "soil2"), (3, "soil3"), (4, "soil4")])
+    hint_name = models.CharField("기기가 보낸 이름", max_length=DEVICE_NAME_MAX, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField("만료 시각")
+    device = models.ForeignKey(SensorDevice, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    claimed_at = models.DateTimeField("연결한 시각", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = verbose_name_plural = "기기 연결 코드"
+
+    def __str__(self):
+        return f"연결 코드 #{self.pk}"  # 코드 숫자는 관리자·로그 문자열에 남기지 않는다
+
+    def is_expired(self, now=None):
+        return (now or timezone.now()) >= self.expires_at

@@ -50,6 +50,8 @@ python manage.py runserver
 
 센서는 `POST /api/readings`로 JSON을 보내고, 헤더 `X-API-Key`에 키를 넣습니다. 화분 하나에서 값 하나를 보낼 때는 화분 키와 `{"moisture": 42.5, "light": 12.3, "temp": 23.1, "humidity": 55}`를 보냅니다. 라즈베리파이 같은 기기가 여러 화분 값을 한 번에 보낼 때는 "내 기기" 화면에서 기기를 등록해 받은 기기 키와 `{"device_id": "...", "readings": [{"time": "...", "soil1": ..., "soil2": ..., "light": ..., "temp": ..., "hum": ..., "n_samples": 1}]}`를 보냅니다. 키가 맞지 않으면 401이고, 서버 확인은 `GET /health`입니다.
 
+새 기기는 키를 손으로 넣지 않고 연결 코드로 연결할 수도 있습니다. 기기가 키를 스스로 만들어 해시만 `POST /api/pair/start`로 보내면 6자리 코드(10분 만료)를 받아 화면에 띄우고, 사용자가 "내 기기" → "연결 코드로 기기 연결"에 코드와 화분을 넣으면 새 기기가 그 화분에 연결됩니다. 기기는 `POST /api/pair/poll`로 연결됐는지 확인합니다. 시작 요청은 같은 IP당 시간당 10번, 틀린 코드는 사용자당·IP당 10분에 10번까지 받습니다.
+
 ## 기기 화면(LCD)용 API
 
 라즈베리파이는 센서 전송과 같은 기기 키(`X-API-Key`)로 아래 두 주소를 씁니다. 키가 틀리면 401, 다른 기기의 `device_id`면 403입니다.
@@ -61,7 +63,7 @@ python manage.py runserver
 
 ## 배포 (AWS EC2, Docker)
 
-Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 4)과 10분마다 `check_sensors`·`make_device_diary --due`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
+Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 4)과 10분마다 `check_sensors`·`make_device_diary --due`·`purge_pairing_codes`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
 
 - **보안 그룹**: SSH(22)는 내 IP만, 웹(HTTP 80)은 전체(0.0.0.0/0) 허용.
 - **서버용 `.env`**(값에 따옴표를 쓰지 않음 — docker는 따옴표까지 값으로 읽음): `DJANGO_DEBUG=0`, 새 `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=서버IP`, `PUBLIC_BASE_URL=http://서버IP`, `WEB_PORT=80`, `UID=1000`, `GID=1000`(서버에서 `id -u`, `id -g`). 

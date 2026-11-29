@@ -180,6 +180,27 @@ class DeviceChannelForm(forms.Form):
         return changed
 
 
+class PairForm(forms.Form):
+    """연결 코드로 기기 연결: 기기 화면에 뜬 6자리 코드 + 연결할 내 화분(기기 1대 = 화분 1개).
+    화분이 다른 기기에 이미 연결돼 있는지는 채널 연결과 같은 DeviceChannelForm이 검사한다."""
+
+    code = forms.CharField(label="연결 코드", required=False, strip=True)
+    plant = forms.ModelChoiceField(queryset=Plant.objects.none(), label="연결할 화분", empty_label=None,
+                                   error_messages={"required": "연결할 화분을 골라 주세요.", "invalid_choice": "내 화분 중에서 골라 주세요."})
+
+    def __init__(self, *args, owner=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["plant"].queryset = Plant.objects.filter(owner=owner).select_related("crop")
+        self.fields["plant"].label_from_instance = lambda p: p.title
+        self.fields["code"].widget.attrs.update({"inputmode": "numeric", "autocomplete": "off", "maxlength": 7})
+
+    def clean_code(self):
+        code = "".join(ch for ch in self.cleaned_data.get("code") or "" if ch in "0123456789")
+        if len(code) != 6:
+            raise forms.ValidationError("기기 화면에 뜬 숫자 6자리를 적어 주세요.")
+        return code
+
+
 def first_error(form):
     for errors in form.errors.values():
         if errors:

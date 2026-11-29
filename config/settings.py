@@ -169,6 +169,18 @@ SENSOR_DEVICE_KEYS = {"pi-01": os.environ.get("SENSOR_KEY_PI01", "").strip()}
 # 한 사용자가 쓸 수 있는 기기 수(보관한 기기는 세지 않는다)
 DEVICE_LIMIT_PER_USER = 5
 
+# 기기 연결 코드 (plants/pairing.py). 횟수는 Django 캐시(메모리, gunicorn 워커 1개)로 센다.
+PAIR_START_PER_IP_PER_HOUR = env_int("PAIR_START_PER_IP_PER_HOUR", 10)   # 같은 IP의 /api/pair/start 시간당 횟수
+PAIR_MAX_ACTIVE_CODES = env_int("PAIR_MAX_ACTIVE_CODES", 50)             # 동시에 기다리는(미사용·미만료) 코드 수
+PAIR_CLAIM_FAIL_PER_USER = env_int("PAIR_CLAIM_FAIL_PER_USER", 10)       # 틀린 코드 입력: 사용자당 10분에
+PAIR_CLAIM_FAIL_PER_IP = env_int("PAIR_CLAIM_FAIL_PER_IP", 10)           # 틀린 코드 입력: 같은 IP당 10분에(여러 계정으로 추측 막기)
+PAIR_CLAIM_FAIL_WINDOW_SECONDS = 10 * 60
+# 요청 IP를 읽을 헤더. 비어 있으면 REMOTE_ADDR(프록시 뒤에서는 모든 요청이 같은 IP로 보일 수 있음).
+# cloudflared 뒤에서 서버 포트가 밖에 열려 있지 않을 때만 CF-Connecting-IP 처럼 프록시가 넣는 헤더 이름을 적는다(아무나 넣을 수 있는 헤더라서).
+CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "").strip()
+if CLIENT_IP_HEADER and not CLIENT_IP_HEADER.startswith("HTTP_"):
+    CLIENT_IP_HEADER = "HTTP_" + CLIENT_IP_HEADER.upper().replace("-", "_")
+
 # 내 기기 화면에 보여 줄 전송 주소의 앞부분. 비어 있으면 접속한 주소로 만든다. 예: https://abc.trycloudflare.com
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
 # cloudflared 같은 https 프록시 뒤에서 X-Forwarded-Proto를 믿을지(기본 꺼짐). 켜면 전송 주소가 https로 나온다.

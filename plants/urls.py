@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, device_views, photo_api, task_views, views
+from . import api, device_views, pairing, photo_api, task_views, views
 
 app_name = "plants"
 
@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/tasks/<int:pk>/check/", task_views.task_check, name="task_check"),
     path("devices/", device_views.devices, name="devices"),
     path("devices/add/", device_views.device_add, name="device_add"),
+    path("devices/pair/", pairing.pair_claim, name="device_pair"),
     path("devices/<int:pk>/", device_views.device_detail, name="device"),
     path("devices/<int:pk>/channels/", device_views.device_channels, name="device_channels"),
     path("devices/<int:pk>/key/reissue/", device_views.device_key_reissue, name="device_key_reissue"),
@@ -48,4 +49,9 @@ urlpatterns = [
     # 라즈베리파이 카메라: 하루 1장 + 성장 GIF (기기 키)
     path("api/photos/", photo_api.receive_photo, name="device_photo"),
     path("api/photos", photo_api.receive_photo),
+    # 기기 연결 코드: 새 파이가 코드를 받고(start), 연결됐는지 묻는다(poll). 웹 입력은 devices/pair/
+    path("api/pair/start/", pairing.pair_start, name="pair_start"),
+    path("api/pair/start", pairing.pair_start),
+    path("api/pair/poll/", pairing.pair_poll, name="pair_poll"),
+    path("api/pair/poll", pairing.pair_poll),
 ]

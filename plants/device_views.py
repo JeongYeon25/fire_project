@@ -22,7 +22,7 @@ from companion import services as diary_service
 from companion.models import DeviceDiary
 
 from .devices import archive_device, rebuild_device
-from .forms import DeviceAddForm, DeviceChannelForm, DiaryPlantForm, first_error
+from .forms import DeviceAddForm, DeviceChannelForm, DiaryPlantForm, PairForm, first_error
 from .models import Plant, SensorDevice, generate_device_id
 from .text import josa
 
@@ -89,6 +89,8 @@ def devices(request):
     context = {
         "rows": [device_row(d) for d in items],
         "form": DeviceAddForm(),
+        "pair_form": PairForm(owner=request.user),
+        "has_plants": Plant.objects.filter(owner=request.user).exists(),
         "limit": limit,
         "can_add": len(items) < limit,
         "nonce": new_nonce(request),

@@ -32,14 +32,43 @@
     {% else %}
     <div class="empty-cta">
       {% pixel "envelope" 32 "" %}
-      <p>아직 등록한 기기가 없어요. <b>기기를 등록하세요.</b> 이름을 정하면 기기에 넣을 전송 주소와 키를 알려 드려요.</p>
-      <a class="btn btn--small" href="#device-name">기기 등록하기</a>
+      <p>아직 등록한 기기가 없어요. <b>기기를 등록하세요.</b> 새 기기는 화면에 뜬 연결 코드로 연결하고, 키를 손으로 넣는 기기는 이름을 정해 직접 등록해요.</p>
+      <a class="btn btn--small" href="#pair-title">연결 코드 입력하기</a>
     </div>
     {% endif %}
   </section>
 
+  <section class="win win--yellow" aria-labelledby="pair-title">
+    <h2 id="pair-title">연결 코드로 기기 연결</h2>
+    <p class="muted small">새 기기를 켜면 화면에 숫자 6자리가 떠요. 그 코드와 연결할 화분을 고르면 끝이에요. 키를 따로 넣을 필요가 없어요.</p>
+    {% if has_plants and can_add %}
+    <form method="post" action="{% url 'plants:device_pair' %}" novalidate>
+      {% csrf_token %}
+      <div class="field">
+        <label for="pair-code">연결 코드 (숫자 6자리)</label>
+        <input type="text" id="pair-code" name="code" inputmode="numeric" maxlength="7" placeholder="예: 482731" autocomplete="off" required>
+        <span class="help">코드는 10분마다 바뀌어요. 기기 화면에 지금 보이는 코드를 적어 주세요.</span>
+      </div>
+      <div class="field">
+        <label for="pair-plant">연결할 화분 (기기 1대에 화분 1개)</label>
+        <select id="pair-plant" name="plant">
+          {% for plant in pair_form.fields.plant.queryset %}<option value="{{ plant.pk }}">{{ plant.title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-actions"><button class="btn" type="submit">기기 연결하기</button></div>
+    </form>
+    {% elif not has_plants %}
+    <div class="empty-cta">
+      <p>먼저 화분을 추가해 주세요. 그다음 기기를 연결할 수 있어요.</p>
+      <a class="btn btn--small" href="{% url 'plants:list' %}">내 식물로 가기</a>
+    </div>
+    {% else %}
+    <p class="empty-note">기기는 {{ limit }}대까지 연결할 수 있어요. 쓰지 않는 기기를 보관하면 새로 연결할 수 있어요.</p>
+    {% endif %}
+  </section>
+
   <section class="win win--green" aria-labelledby="add-title">
-    <h2 id="add-title">새 기기 등록</h2>
+    <h2 id="add-title">직접 등록 (키를 손으로 넣을 때)</h2>
     {% if can_add %}
     <form method="post" action="{% url 'plants:device_add' %}" novalidate>
       {% csrf_token %}
