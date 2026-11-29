@@ -156,8 +156,12 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
-        name: {"handlers": ["console"], "level": "WARNING", "propagate": False}
-        for name in ("accounts", "plants", "diary", "alerts", "advisor", "companion")
+        **{
+            name: {"handlers": ["console"], "level": "WARNING", "propagate": False}
+            for name in ("accounts", "plants", "diary", "alerts", "advisor", "companion")
+        },
+        # 사진 질문 한 번의 사용 토큰 수(숫자만). 사진·질문·답 원문은 남기지 않는다.
+        "advisor.usage": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
 
@@ -240,8 +244,12 @@ LLM_IMAGE_TIMEOUT_SECONDS = env_int("LLM_IMAGE_TIMEOUT_SECONDS", 40)
 LLM_IMAGE_MAX_BYTES = 2 * 1024 * 1024  # 보내기 전 이미지 1장(1024px JPEG면 보통 수백 KB). 공식 문서에 1장 한도가 없어 우리가 정한 값
 LLM_IMAGE_MAX_COUNT = 1  # 질문 한 번에 사진 1장
 # 하루(서울 날짜) 질문 한도. 0이면 제한 없음. 켜져 있으면 답을 받지 못한 질문도 센다.
-CHAT_DAILY_LIMIT = env_int("CHAT_DAILY_LIMIT", 0)  # 사용자당
-CHAT_GLOBAL_DAILY_LIMIT = env_int("CHAT_GLOBAL_DAILY_LIMIT", 0)  # 서비스 전체
+CHAT_DAILY_LIMIT = env_int("CHAT_DAILY_LIMIT", 30)  # 사용자당 (글 질문)
+CHAT_GLOBAL_DAILY_LIMIT = env_int("CHAT_GLOBAL_DAILY_LIMIT", 300)  # 서비스 전체 (글 질문)
+# 사진을 붙인 질문은 글 질문과 따로 센다(ChatUsage.photo_count). 0이면 제한 없음. 실패도 센다.
+CHAT_PHOTO_DAILY_LIMIT = env_int("CHAT_PHOTO_DAILY_LIMIT", 5)  # 사용자당
+CHAT_PHOTO_GLOBAL_DAILY_LIMIT = env_int("CHAT_PHOTO_GLOBAL_DAILY_LIMIT", 50)  # 서비스 전체
+CHAT_PHOTO_LLM_SIDE = 1024  # 저장은 긴 변 1600px(사진첩과 같음), LLM에는 1024px JPEG로 줄여 보낸다
 CHAT_QUESTION_MAX = 200  # 질문 글자 수
 CHAT_HISTORY_SHOWN = 10  # 화면에 보여 줄 최근 대화 수
 CHAT_HISTORY_PAIRS = 2  # 이어지는 질문을 위해 함께 보내는 직전 대화(질문+답) 쌍

@@ -266,7 +266,7 @@ class ChatViewTests(ChatTestCase):
         res = self.client.get("/home/")
         self.assertContains(res, 'id="plant-counsel"')
         self.assertContains(res, "식물 상담소")
-        self.assertContains(res, "질문과 이 화분의 센서 요약이 AI 회사로 전송돼요. AI 답변은 참고용이에요.")
+        self.assertContains(res, "질문, 올린 사진, 이 화분의 센서 요약이 OpenAI로 전송돼요. 사람 얼굴이나 개인 정보가 찍히지 않게 식물만 찍어 주세요. AI 답변은 참고용이에요.")
         self.assertContains(res, "오늘은 물을 주세요.")
         self.assertContains(res, 'maxlength="200"')
         self.assertNotContains(res, "오늘 남은 질문")  # 한도가 꺼져 있으면 안 보임

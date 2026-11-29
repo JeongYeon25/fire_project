@@ -16,7 +16,10 @@ DATETIME_INPUT = "%Y-%m-%dT%H:%M"
 
 
 def resize_image(uploaded):
-    """업로드 파일을 열어 회전을 바로잡고 긴 변을 1600px 이하로 줄인다. (ContentFile, 확장자)."""
+    """업로드 파일을 열어 긴 변을 1600px 이하로 줄이고 회전을 바로잡는다. (ContentFile, 확장자).
+
+    크기를 먼저 줄인다: thumbnail은 JPEG를 줄여서 읽기(draft)부터 하므로 원본 크기 그대로 메모리에 풀지 않는다.
+    회전(EXIF 방향)은 줄인 그림에 한다. 상자가 정사각형이라 돌려도 긴 변은 1600px 이하 그대로다."""
     uploaded.seek(0)
     try:
         with Image.open(uploaded) as img:
@@ -24,8 +27,8 @@ def resize_image(uploaded):
             if fmt not in ALLOWED_FORMATS:
                 raise forms.ValidationError("JPG, PNG, WebP, GIF 사진만 올릴 수 있어요.")
             img.seek(0)  # 움직이는 GIF는 첫 장면만
-            img = ImageOps.exif_transpose(img)
             img.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+            img = ImageOps.exif_transpose(img)
             has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
             buf = io.BytesIO()
             if has_alpha:
@@ -37,6 +40,29 @@ def resize_image(uploaded):
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
         raise forms.ValidationError("사진 파일을 열 수 없어요. 다른 사진으로 다시 올려 주세요.")
     return ContentFile(buf.getvalue()), ext
+
+
+def small_jpeg(file, max_side, quality=80):
+    """저장된 사진 파일 → 긴 변 max_side 이하 JPEG 바이트(LLM에 보낼 것). 투명한 곳은 흰 바탕, 움직이는 그림은 첫 장면.
+    열 수 없으면 OSError."""
+    file.open("rb")
+    try:
+        with Image.open(file) as img:
+            img.seek(0)
+            img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                rgba = img.convert("RGBA")
+                flat = Image.new("RGB", rgba.size, (255, 255, 255))
+                flat.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                flat = img.convert("RGB")
+            buf = io.BytesIO()
+            flat.save(buf, "JPEG", quality=quality, optimize=True)
+    except (UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise OSError(type(exc).__name__) from None
+    finally:
+        file.close()
+    return buf.getvalue()
 
 
 class PhotoUploadForm(forms.Form):

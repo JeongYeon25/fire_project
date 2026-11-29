@@ -7,7 +7,9 @@
    - 추천 칩: 상담소는 누르면 바로 보내고, data-suggest-fill 창(식물과 대화)은 입력칸에만 채운다(AI 호출 없음). 대화가 비었을 때만 보인다.
    - 답한 쪽 이름: 고른 radio의 data-speaker(식물 이름), 없으면 "AI".
    - 답변은 HTML로 해석하지 않는다 — 모든 글은 textContent로만 넣는다(HTML 문자열 삽입 금지).
-   - 접힌 창(details.win-fold): 주소 끝이 그 창 id이거나 data-open-fold 링크를 누르면 펼친다. */
+   - 접힌 창(details.win-fold): 주소 끝이 그 창 id이거나 data-open-fold 링크를 누르면 펼친다.
+   - 사진(상담소만, [data-chat-photo-input]): 질문 하나에 1장. 고르면 미리보기(이 브라우저 안 주소), 보낼 때만 multipart로 보낸다.
+     사진만 보내도 된다(서버가 기본 질문을 붙임). 기록의 사진은 서버의 사진 주소(주인만)로 <img>를 만든다. */
 (function () {
   "use strict";
 
@@ -23,9 +25,13 @@
   function request(url, method, payload) {
     var opts = { method: method, credentials: "same-origin", headers: { Accept: "application/json" } };
     if (method === "POST") {
-      opts.headers["Content-Type"] = "application/json";
       opts.headers["X-CSRFToken"] = window.App.csrfToken();
-      opts.body = JSON.stringify(payload || {});
+      if (typeof FormData !== "undefined" && payload instanceof FormData) {
+        opts.body = payload; // 사진 질문: Content-Type(경계 포함)은 브라우저가 정한다
+      } else {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(payload || {});
+      }
     }
     return fetch(url, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
@@ -70,6 +76,13 @@
     var remainingLabel = root.getAttribute("data-remaining-label") || "오늘 남은 질문";
     var clearConfirm = root.getAttribute("data-clear-confirm") || "이 화분과 나눈 상담소 대화를 모두 지울까요? 지운 대화는 되돌릴 수 없어요.";
     var max = parseInt(input.getAttribute("maxlength"), 10);
+    var photoInput = root.querySelector("[data-chat-photo-input]");
+    var photoPreview = root.querySelector("[data-chat-photo-preview]");
+    var photoImg = root.querySelector("[data-chat-photo-img]");
+    var photoRemaining = root.querySelector("[data-chat-photo-remaining]");
+    var photoMaxMb = parseInt(root.getAttribute("data-photo-max-mb") || "5", 10);
+    var photoCount = parseInt(root.getAttribute("data-photo-count") || "0", 10);
+    var previewUrl = null;
 
     var pending = {};      // 화분 pk → 보내는 중
     var historySeq = 0;    // 늦게 온 이전 기록 응답을 버리기 위한 번호
@@ -81,11 +94,60 @@
     function currentPk() { return current().value; }
     function speaker(radio) { return (radio && radio.getAttribute("data-speaker")) || "AI"; }
 
-    function bubble(role, text, at, isError, who) {
+    function photoLink(url) {
+      var a = el("a", "chat-msg__photo");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      var img = el("img");
+      img.src = url;
+      img.alt = "질문에 붙인 사진";
+      a.appendChild(img);
+      return a;
+    }
+
+    function bubble(role, text, at, isError, who, photo) {
       var li = el("li", "chat-msg chat-msg--" + role + (isError ? " chat-msg--error" : ""));
       li.appendChild(el("span", "chat-msg__who", (role === "user" ? "나" : who || speaker(current())) + (at ? " · " + at : "")));
+      if (photo) li.appendChild(photoLink(photo));
       li.appendChild(el("p", "chat-msg__text", text));
       return li;
+    }
+
+    // ── 사진 고르기 ──
+    function chosenPhoto() { return photoInput && photoInput.files && photoInput.files[0] ? photoInput.files[0] : null; }
+    function clearPhoto() {
+      if (!photoInput) return;
+      photoInput.value = "";
+      if (previewUrl && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+      if (photoImg) photoImg.removeAttribute("src");
+      if (photoPreview) photoPreview.hidden = true;
+    }
+    function showPhotoRemaining(n) {
+      if (!photoRemaining || n === undefined) return;
+      photoRemaining.hidden = n == null;
+      if (n != null) photoRemaining.textContent = "오늘 남은 사진 질문 " + n + "회";
+    }
+    if (photoInput) {
+      photoInput.addEventListener("change", function () {
+        var file = chosenPhoto();
+        error.textContent = "";
+        if (!file) { clearPhoto(); return; }
+        if (file.size > photoMaxMb * 1024 * 1024) {
+          clearPhoto();
+          error.textContent = "사진은 " + photoMaxMb + "MB 이하만 올릴 수 있어요.";
+          return;
+        }
+        if (previewUrl && URL.revokeObjectURL) URL.revokeObjectURL(previewUrl);
+        previewUrl = window.URL && URL.createObjectURL ? URL.createObjectURL(file) : null;
+        if (photoImg && previewUrl) photoImg.src = previewUrl;
+        if (photoPreview) photoPreview.hidden = false;
+      });
+      root.querySelector("[data-chat-photo-remove]").addEventListener("click", function () {
+        clearPhoto();
+        photoInput.focus();
+      });
     }
 
     function loadingBubble() {
@@ -150,7 +212,9 @@
 
     function render(data) {
       while (log.firstChild) log.removeChild(log.firstChild);
-      (data.messages || []).forEach(function (m) { log.appendChild(bubble(m.role, m.content, m.at, m.is_error)); });
+      (data.messages || []).forEach(function (m) { log.appendChild(bubble(m.role, m.content, m.at, m.is_error, null, m.photo)); });
+      if (data.photo_count != null) photoCount = data.photo_count;
+      showPhotoRemaining(data.photo_remaining);
       if (pending[String(data.plant)]) log.appendChild(loadingBubble());
       note.textContent = data.note || "";
       note.hidden = !data.note;
@@ -225,11 +289,18 @@
       var who = speaker(radio);
       if (pending[pk]) return;
       var text = input.value.trim();
+      var file = chosenPhoto();
       error.textContent = "";
-      if (!text) { error.textContent = word + "을 적어 주세요."; input.focus(); return; }
+      if (!text && !file) { error.textContent = word + "을 적어 주세요."; input.focus(); return; }
       if (text.length > max) { error.textContent = word + "은 " + max + "자까지 적을 수 있어요."; return; }
+      var payload = { question: text };
+      if (file) {
+        payload = new FormData();
+        payload.append("question", text);
+        payload.append("photo", file);
+      }
 
-      var mine = bubble("user", text, "");
+      var mine = bubble("user", text || "사진을 보냈어요", "", false, null, file ? previewUrl : null);
       var loading = loadingBubble();
       log.appendChild(mine);
       log.appendChild(loading);
@@ -238,7 +309,7 @@
       updateBusy();
       log.scrollTop = log.scrollHeight;
 
-      request(radio.getAttribute("data-ask-url"), "POST", { question: text })
+      request(radio.getAttribute("data-ask-url"), "POST", payload)
         .then(function (res) {
           var here = currentPk() === pk;
           if (loading.parentNode) loading.parentNode.removeChild(loading);
@@ -247,14 +318,20 @@
             if (here) {
               error.textContent = res.data.error || word + "을 보내지 못했어요. 잠시 후 다시 해 주세요.";
               showRemaining(res.data.remaining);
+              showPhotoRemaining(res.data.photo_remaining);
               refreshEmpty();
             }
             return;
           }
           showRemaining(res.data.remaining);
+          showPhotoRemaining(res.data.photo_remaining);
+          if (here && String(res.data.plant) === pk && res.data.photo_count != null) photoCount = res.data.photo_count;
+          if (file) clearPhoto(); // 보낸 사진은 서버 기록으로 바뀐다
           if (!here || String(res.data.plant) !== pk) return; // 다른 화분을 보고 있으면 붙이지 않는다
           if (mine.parentNode) {
-            mine.querySelector(".chat-msg__who").textContent = "나 · " + res.data.question.at;
+            // 서버 기록으로 바꿔 그린다(사진만 보냈으면 서버가 붙인 기본 질문, 사진은 서버 주소)
+            var q = res.data.question;
+            mine.parentNode.replaceChild(bubble("user", q.content, q.at, false, null, q.photo), mine);
           } else {
             // 기다리는 동안 화분을 바꿨다 돌아와 기록을 다시 그렸으면 질문은 이미 기록에 있다
             var stale = log.querySelector("[data-chat-loading]");
@@ -287,11 +364,14 @@
     root.querySelector("[data-chat-clear]").addEventListener("click", function () {
       var radio = current();
       var pk = radio.value;
-      if (!window.confirm(clearConfirm)) return;
+      var confirmText = clearConfirm;
+      if (photoInput && photoCount > 0) confirmText += " 이 화분의 상담소 사진 " + photoCount + "장도 사진첩에서 함께 지워져요.";
+      if (!window.confirm(confirmText)) return;
       request(radio.getAttribute("data-clear-url"), "POST").then(function (res) {
         if (currentPk() !== pk) return;
         if (!res.ok) { error.textContent = "대화를 지우지 못했어요. 잠시 후 다시 해 주세요."; return; }
         while (log.firstChild) log.removeChild(log.firstChild);
+        photoCount = 0;
         refreshEmpty();
       });
     });

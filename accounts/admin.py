@@ -22,3 +22,29 @@ class ProfileAdmin(admin.ModelAdmin):
         if match is not None and match.url_name in USER_DELETE_URLS:
             return super().has_delete_permission(request, obj)
         return False
+
+
+# ── 계정(User) 삭제 때 사진 파일도 지운다 ──
+# 계정을 지우면 화분·사진 행은 CASCADE로 지워지지만 파일은 디스크에 남는다. 지울 계정의 사진 파일 이름을 먼저 모아 두고,
+# DB 삭제가 확정된 뒤(on_commit) 지운다(되돌려지면 파일도 남는다). 빈 자리 폴더와 사용자 폴더도 정리한다.
+from django.contrib.auth import get_user_model  # noqa: E402
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin  # noqa: E402
+
+from plants.removal import delete_owner_photo_files_on_commit  # noqa: E402
+
+User = get_user_model()
+
+
+class UserAdmin(BaseUserAdmin):
+    def delete_model(self, request, obj):
+        delete_owner_photo_files_on_commit([obj.pk])
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        delete_owner_photo_files_on_commit(list(queryset.values_list("pk", flat=True)))
+        super().delete_queryset(request, queryset)
+
+
+if admin.site.is_registered(User):
+    admin.site.unregister(User)
+admin.site.register(User, UserAdmin)

@@ -63,7 +63,7 @@ python manage.py runserver
 
 ## 배포 (AWS EC2, Docker)
 
-Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 4)과 10분마다 `check_sensors`·`make_device_diary --due`·`purge_pairing_codes`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
+Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 8)과 10분마다 `check_sensors`·`make_device_diary --due`·`purge_pairing_codes`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
 
 - **보안 그룹**: SSH(22)는 내 IP만, 웹(HTTP 80)은 전체(0.0.0.0/0) 허용.
 - **서버용 `.env`**(값에 따옴표를 쓰지 않음 — docker는 따옴표까지 값으로 읽음): `DJANGO_DEBUG=0`, 새 `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=서버IP`, `PUBLIC_BASE_URL=http://서버IP`, `WEB_PORT=80`, `UID=1000`, `GID=1000`(서버에서 `id -u`, `id -g`). 

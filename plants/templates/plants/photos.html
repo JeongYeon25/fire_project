@@ -3,7 +3,7 @@
 {% block title %}사진첩 · 반려식물 관리 서비스{% endblock %}
 {% block content %}
 <h1 class="page-title">사진첩</h1>
-<p class="page-desc">화분 사진을 날짜별로 모아 봐요. 직접 올린 사진과 센서 기기가 매일 아침 찍은 사진이 함께 보여요.</p>
+<p class="page-desc">화분 사진을 날짜별로 모아 봐요. 직접 올린 사진, 센서 기기가 매일 찍은 사진, 식물 상담소에 붙인 사진이 함께 보여요.</p>
 
 <section class="win win--purple" aria-labelledby="photo-title">
   <h2 id="photo-title">화분 사진</h2>
@@ -24,7 +24,8 @@
     {% for photo in photos %}
     <button type="button" class="photo-thumb" data-panel-url="{% url 'plants:photo_panel' photo.pk %}" data-panel-title="{{ photo.plant.title }} · {{ photo.day_number }}일차 · {{ photo.taken_at|date:'n월 j일 H:i' }}" data-panel-color="purple">
       <img src="{% url 'plants:photo_file' photo.pk %}" alt="{{ photo.plant.title }} {{ photo.day_number }}일차 사진" loading="lazy">
-      {% if photo.animation %}<span class="photo-thumb__badge" title="누르면 하루 동안의 모습이 움직여요">하루 GIF</span>{% endif %}
+      {% if photo.animation %}<span class="photo-thumb__badge" title="누르면 하루 동안의 모습이 움직여요">하루 GIF</span>
+      {% elif photo.source == "counsel" %}<span class="photo-thumb__badge photo-thumb__badge--counsel" title="식물 상담소 질문에 붙인 사진">상담소</span>{% endif %}
       <span class="photo-thumb__cap"><span class="dot" style="--c: {{ photo.plant.color }}"></span>{{ photo.plant.title }} · {{ photo.day_number }}일차</span>
     </button>
     {% endfor %}

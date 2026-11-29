@@ -804,6 +804,16 @@ input[type="datetime-local"].input { min-height: 40px; }
 .talk-diary__title { font-size: 15px; margin: 0 0 4px; }
 .chat-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .talk-diary-form { display: inline; }
+/* 식물 상담소 사진 붙이기 */
+.chat-photo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.chat-photo__pick { position: relative; cursor: pointer; gap: 4px; }
+.chat-photo__pick:focus-within { outline: 3px solid var(--focus, #2a78d6); outline-offset: 2px; }
+.chat-photo__preview { display: inline-flex; gap: 6px; align-items: center; }
+.chat-photo__preview[hidden] { display: none; }
+.chat-photo__preview img { width: 48px; height: 48px; object-fit: cover; border: 2px solid var(--line); border-radius: 6px; background: var(--paper); }
+.chat-msg__photo { display: block; margin: 4px 0; }
+.chat-msg__photo img { display: block; max-width: min(180px, 100%); max-height: 180px; object-fit: contain; border: 2px solid var(--line); border-radius: 6px; background: var(--paper); }
+.photo-thumb__badge--counsel { background: var(--soft-sky, #d6ecff); }
 .plant-lines { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 6px 0 0; }
 .plant-lines dt { font-weight: 700; }
 .plant-lines dd { margin: 0; word-break: keep-all; }

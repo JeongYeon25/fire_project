@@ -17,7 +17,9 @@
   {% elif not chat.enabled %}
   <p class="chat-off">{{ chat.disabled_text }}</p>
   {% else %}
-  <div class="chat" data-chat data-radios="#plant-counsel .counsel-plants input" data-store-key="plantChat.{{ user.pk }}" data-from-url="{% if request.GET.ask %}1{% endif %}">
+  <div class="chat" data-chat data-radios="#plant-counsel .counsel-plants input" data-store-key="plantChat.{{ user.pk }}" data-from-url="{% if request.GET.ask %}1{% endif %}"
+       data-photo-count="{{ chat.photo_count }}" data-photo-max-mb="{{ chat.photo_max_mb }}"
+       data-clear-confirm="이 화분과 나눈 상담소 대화를 모두 지울까요? 지운 대화는 되돌릴 수 없어요.">
     <div class="counsel-plants" role="radiogroup" aria-label="상담할 화분">
       {% for row in rows %}
       <label class="counsel-plant">
@@ -42,6 +44,7 @@
       {% for m in chat.messages %}
       <li class="chat-msg chat-msg--{{ m.role }}{% if m.is_error %} chat-msg--error{% endif %}">
         <span class="chat-msg__who">{% if m.role == "user" %}나{% else %}AI{% endif %} · {{ m.created_at|date:"n/j H:i" }}</span>
+        {% if m.photo_id %}<a class="chat-msg__photo" href="{% url 'plants:photo_file' m.photo_id %}" target="_blank" rel="noopener"><img src="{% url 'plants:photo_file' m.photo_id %}" alt="질문에 붙인 사진" loading="lazy"></a>{% endif %}
         <p class="chat-msg__text">{{ m.content }}</p>
       </li>
       {% endfor %}
@@ -55,6 +58,17 @@
     <form class="chat-form" data-chat-form novalidate>
       <label class="sr-only" for="counsel-input">질문</label>
       <textarea id="counsel-input" name="question" rows="2" maxlength="{{ chat.max_len }}" placeholder="예: 잎이 처졌는데 왜 그래요?" data-chat-input required></textarea>
+      <div class="chat-photo" data-chat-photo>
+        <label class="btn btn--ghost btn--small chat-photo__pick">
+          {% pixel "star" 16 "" %}사진 붙이기
+          <input type="file" class="sr-only" name="photo" accept="image/jpeg,image/png,image/webp,image/gif" data-chat-photo-input>
+        </label>
+        <span class="chat-photo__preview" data-chat-photo-preview hidden>
+          <img alt="붙인 사진 미리보기" data-chat-photo-img>
+          <button type="button" class="btn btn--ghost btn--small" data-chat-photo-remove>빼기</button>
+        </span>
+        <span class="small muted" data-chat-photo-remaining {% if chat.photo_remaining is None %}hidden{% endif %}>{% if chat.photo_remaining is not None %}오늘 남은 사진 질문 {{ chat.photo_remaining }}회{% endif %}</span>
+      </div>
       <div class="chat-form__row">
         <span class="small muted" data-chat-count>0/{{ chat.max_len }}</span>
         <span class="small muted" data-chat-remaining {% if chat.remaining is None %}hidden{% endif %}>{% if chat.remaining is not None %}오늘 남은 질문 {{ chat.remaining }}회{% endif %}</span>
@@ -62,7 +76,8 @@
       </div>
       <p class="error" data-chat-error role="alert"></p>
     </form>
-    <p class="chat-privacy">질문과 이 화분의 센서 요약이 AI 회사로 전송돼요. AI 답변은 참고용이에요.</p>
+    <p class="chat-privacy chat-photo__note" data-chat-photo>사진은 JPG·PNG·WebP·GIF {{ chat.photo_max_mb }}MB 이하, 질문 하나에 1장이에요. 사진은 상담 기록과 사진첩에 저장되고, 대화를 지우면 함께 지워져요.</p>
+    <p class="chat-privacy">질문, 올린 사진, 이 화분의 센서 요약이 {{ chat.ai_company }}로 전송돼요. 사람 얼굴이나 개인 정보가 찍히지 않게 식물만 찍어 주세요. AI 답변은 참고용이에요.</p>
     <div class="chat-tools" {% if not chat.messages %}hidden{% endif %} data-chat-tools>
       <button type="button" class="btn btn--ghost btn--small" data-chat-clear>대화 지우기</button>
     </div>

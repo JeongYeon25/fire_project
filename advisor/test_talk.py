@@ -238,7 +238,7 @@ class HomeLayoutTests(TalkTestCase):
         self.assertNotIn("남의화분", html)
         self.assertContains(res, f'data-ask-url="/plants/{self.plant.pk}/talk/"')
         self.assertContains(res, "자세히 ›")
-        self.assertContains(res, "질문과 센서 요약이 AI 회사로 전송돼요. 식물 말투는 놀이이고 실제 관리 조언은 상담소를 이용하세요.")
+        self.assertContains(res, "질문과 센서 요약이 OpenAI로 전송돼요. 식물 말투는 놀이이고 실제 관리 조언은 상담소를 이용하세요.")
         self.assertContains(res, "오늘 기분 어때?")
         self.assertLess(html.index('id="summary-title"'), html.index('id="talk-title"'))
         self.assertLess(html.index('id="talk-title"'), html.index('id="todo-title"'))

@@ -16,6 +16,10 @@ class ChatMessage(models.Model):
     # 답을 받지 못해 대신 넣은 안내 문구. 다음 질문 때 AI에게 보내지 않는다.
     is_error = models.BooleanField("오류 안내", default=False)
     created_at = models.DateTimeField("시각", default=timezone.now, db_index=True)
+    # 질문에 붙인 사진(사진첩의 '상담소 사진'). 사진을 사진첩에서 지우면 연결만 비워진다.
+    photo = models.ForeignKey(
+        "plants.PlantPhoto", on_delete=models.SET_NULL, null=True, blank=True, related_name="chat_messages", verbose_name="사진"
+    )
 
     class Meta:
         ordering = ["created_at", "id"]
@@ -31,14 +35,15 @@ class ChatUsage(models.Model):
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_usage", verbose_name="주인")
     date = models.DateField("날짜")
-    count = models.PositiveIntegerField("질문 수", default=0)
+    count = models.PositiveIntegerField("질문 수", default=0)  # 글 질문
+    photo_count = models.PositiveIntegerField("사진 질문 수", default=0)  # 사진을 붙인 질문(글 질문과 따로 센다)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["owner", "date"], name="unique_chat_usage_owner_date")]
         verbose_name = verbose_name_plural = "상담 질문 수"
 
     def __str__(self):
-        return f"{self.owner} {self.date} {self.count}회"
+        return f"{self.owner} {self.date} {self.count}회 · 사진 {self.photo_count}회"
 
 
 class TalkMessage(models.Model):

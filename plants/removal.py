@@ -48,8 +48,9 @@ def linked_channels(plant):
     return list(plant.device_channels.select_related("device").order_by("device__device_id", "channel"))
 
 
-def _delete_files(storage, names):
-    folders = set()
+def _delete_files(storage, names, folders=()):
+    """파일을 지우고, 그 파일이 있던 폴더(와 folders)가 비었으면 지운다."""
+    folders = set(folders)
     for name in names:
         try:
             storage.delete(name)
@@ -77,6 +78,27 @@ def delete_photo_rows(photos):
     for photo in photos:
         photo.delete()
     transaction.on_commit(lambda: _delete_files(storage, names))
+
+
+def delete_owner_photo_files_on_commit(user_ids):
+    """그 사용자들의 사진 파일(모든 화분, 대표 사진·하루 GIF)을 DB 삭제가 확정된 뒤 지운다. 계정 삭제(관리자) 전에 부른다.
+    행은 지우지 않는다(계정 CASCADE가 지움). 사용자 폴더(photos/<사용자id>/)가 비면 함께 지운다."""
+    from .models import PlantPhoto
+
+    if not user_ids:
+        return 0
+    names = [name for photo in PlantPhoto.objects.filter(plant__owner_id__in=user_ids) for name in photo.file_names()]
+    if not names:
+        return 0
+    storage = PlantPhoto._meta.get_field("image").storage
+    parents = {os.path.dirname(os.path.dirname(n)) for n in names}  # photos/<사용자id>
+
+    def run():
+        _delete_files(storage, names)
+        _delete_files(storage, [], folders=parents)
+
+    transaction.on_commit(run)
+    return len(names)
 
 
 def delete_plant(plant):

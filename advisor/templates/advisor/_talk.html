@@ -50,7 +50,7 @@
       </div>
       <p class="error" data-chat-error role="alert"></p>
     </form>
-    <p class="chat-privacy">질문과 센서 요약이 AI 회사로 전송돼요. 식물 말투는 놀이이고 실제 관리 조언은 상담소를 이용하세요.</p>
+    <p class="chat-privacy">질문과 센서 요약이 {{ talk.ai_company }}로 전송돼요. 식물 말투는 놀이이고 실제 관리 조언은 상담소를 이용하세요.</p>
     <div class="chat-tools" {% if not talk.messages %}hidden{% endif %} data-chat-tools>
       <form method="post" action="{% url 'diary:talk' %}" class="talk-diary-form" data-talk-diary
             data-confirm="오늘 나눈 대화로 일기를 쓸까요? 오늘 쓴 대화 일기가 있으면 새 일기로 바뀌어요.">

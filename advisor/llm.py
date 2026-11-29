@@ -195,9 +195,33 @@ def _error_kind(status, code, type_):
     return "http"
 
 
+@dataclass(frozen=True)
+class Usage:
+    """응답의 사용 토큰 수. 응답에 없거나 숫자가 아니면 None."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def parse_usage(data):
+    usage = data.get("usage") if isinstance(data, dict) else None
+    if not isinstance(usage, dict):
+        return Usage()
+    return Usage(_count(usage.get("input_tokens")), _count(usage.get("output_tokens")))
+
+
 def complete(system, messages, max_output_tokens=None, timeout=None):
     """시스템 지침 + 메시지 → 답변 글. 실패하면 LLMError. max_output_tokens를 주지 않으면 settings.LLM_MAX_OUTPUT_TOKENS.
     timeout을 주지 않으면 이미지가 있을 때 LLM_IMAGE_TIMEOUT_SECONDS, 없으면 LLM_TIMEOUT_SECONDS."""
+    return complete_with_usage(system, messages, max_output_tokens, timeout)[0]
+
+
+def complete_with_usage(system, messages, max_output_tokens=None, timeout=None):
+    """complete와 같고 (답변 글, Usage)를 돌려준다."""
     if not is_enabled():
         raise LLMError("disabled")
     images = check_images(messages)
@@ -237,4 +261,4 @@ def complete(system, messages, max_output_tokens=None, timeout=None):
         logger.warning("LLM 응답 처리 실패 %s kind=bad_response %.1fs", log, elapsed)
         raise LLMError("bad_response") from None
     logger.info("LLM 호출 %s status=200 %.1fs", log, elapsed)
-    return text
+    return text, parse_usage(data)

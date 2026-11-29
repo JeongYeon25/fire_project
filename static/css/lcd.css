@@ -97,6 +97,8 @@
 .is-lcd .counsel-jump { display: none; }
 /* 대화 일기 버튼·안내는 LCD에서 숨김(좁은 화면, 일기는 휴대폰·PC 다이어리에서) */
 .is-lcd [data-talk-diary] { display: none !important; }
+/* 파이 터치 화면에서는 파일 고르기가 어려워 사진 붙이기를 숨긴다 */
+.is-lcd [data-chat-photo] { display: none !important; }
 
 /* 작물 그림 움직임: LCD는 하루 종일 켜 두는 화면이라 홈의 고른 화분(식물과 대화 상대) 1개만, 5초 주기로.
    식물과 대화가 꺼져 있으면(라디오 없음) 첫 카드. 내 식물·상세 팝업 그림은 멈춤. */

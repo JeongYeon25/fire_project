@@ -135,6 +135,8 @@ def build_context(plant, now=None):
             "label": status.label,
             "message": status.message,
             "hp": status.hp,
+            # 물 판정에 쓴 최근 WATER_MEDIAN_MINUTES분 토양수분 중앙값(값이 없거나 판정하지 않으면 None)
+            "moisture_median": status.moisture if status.state not in WAITING else None,
             "water_low": status.water_low if status.state not in WAITING else None,
             "light_low": status.light_low if light == LIGHT_JUDGED else None,
             "light": light,
@@ -217,4 +219,34 @@ def render_context(ctx):
 
     lines.append("[열린 할 일]" + ("" if ctx["todos"] else " 없음"))
     lines += [f"- {t}" for t in ctx["todos"]]
+    return "\n".join(lines)
+
+
+def render_photo_moment(ctx):
+    """사진 질문일 때 <화분_데이터> 끝에 붙이는 [사진 시점] 덩어리. 순수 함수.
+    사진 시각 = 올린 시각(= 기준 시각). EXIF 촬영 시각은 저장하지 않아 쓰지 않는다. 판정 규칙은 [현재 판정] 그대로."""
+    s = ctx["status"]
+    now = ctx["now"]
+    lines = [f"[사진 시점] 사진을 올린 시각 {timezone.localtime(now):%Y-%m-%d %H:%M} (서울). 이 시각의 판정은 위 [현재 판정]과 같다."]
+    if s.get("released") or s["state"] == NODATA:
+        lines.append("- 센서 값 없음: 이 화분의 지금 측정값이 없다. 사진만 보고 일반적으로 관찰한다.")
+        return "\n".join(lines)
+    last_at = ctx["last_reading_at"]
+    if s["state"] == OFFLINE:
+        hours = int((now - last_at).total_seconds() // 3600) if last_at else None
+        when = f"{hours}시간 전" if hours is not None else "오래전"
+        lines.append(f"- 센서 값 끊김: 마지막 값이 {when}이라 지금 상태가 아니다. 사진과 함께 끊기기 전 기록으로만 참고한다.")
+        return "\n".join(lines)
+    if s.get("moisture_median") is not None:
+        lines.append(f"- 흙 촉촉함 최근 {ctx['crop']['water_minutes']}분 중앙값(물 판정에 쓴 값) {_num(round(s['moisture_median'], 1), '%')}")
+    latest = []
+    for metric in METRIC_ORDER:
+        summary = ctx["windows"]["24h"]["metrics"][metric]
+        if not isinstance(summary, dict):
+            continue  # 값 없음·조도 미검증은 넣지 않는다
+        meta = METRICS[metric]
+        unit = " lux" if metric == "light" else meta["unit"]
+        minutes = max(0, int((now - summary["last_at"]).total_seconds() // 60))
+        latest.append(f"{meta['label']} {_num(summary['last'], unit)} ({minutes}분 전)")
+    lines.append("- 사진 무렵 마지막 값: " + (" / ".join(latest) if latest else "최근 24시간 측정값 없음"))
     return "\n".join(lines)

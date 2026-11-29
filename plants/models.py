@@ -382,8 +382,10 @@ class PlantPhoto(models.Model):
     taken_at = models.DateTimeField("촬영 시각", default=timezone.now, db_index=True)
     diagnosis = models.TextField("AI 진단", blank=True)
     recommendation = models.TextField("추천 행동", blank=True)
-    # 누가 올렸나: ""=사람이 웹에서, pi_daily=라즈베리파이 하루 1장, pi_growth=라즈베리파이 성장 GIF(화분마다 최신 1개만)
-    SOURCE_CHOICES = [("", "직접 올림"), ("pi_daily", "기기 하루 사진"), ("pi_growth", "기기 성장 GIF")]
+    # 누가 올렸나: ""=사람이 웹에서, pi_daily=라즈베리파이 하루 1장, pi_growth=라즈베리파이 성장 GIF(화분마다 최신 1개만),
+    # counsel=식물 상담소 질문에 붙인 사진(답은 diagnosis에. 그 화분 상담소 대화를 지우면 함께 지운다)
+    SOURCE_COUNSEL = "counsel"
+    SOURCE_CHOICES = [("", "직접 올림"), ("pi_daily", "기기 하루 사진"), ("pi_growth", "기기 성장 GIF"), (SOURCE_COUNSEL, "상담소 사진")]
     source = models.CharField("올린 곳", max_length=16, choices=SOURCE_CHOICES, blank=True, default="")
     # 기기 하루 사진(pi_daily)에 붙는 그날의 하루 GIF(30분마다 찍은 사진). 목록에는 대표 사진, 누르면(사진 패널) 이 GIF.
     animation = models.FileField("하루 GIF", upload_to=photo_upload_to, blank=True)

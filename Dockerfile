@@ -21,4 +21,4 @@ COPY . .
 EXPOSE 8000
 
 # SQLite라 워커 1개 + 스레드 4개(쓰기 충돌을 줄이고, 메모리 캐시를 한 곳에서 쓰도록). 상담소 응답 대기(최대 20초)를 고려해 timeout 60초.
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--timeout", "60", "--access-logfile", "-"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "8", "--timeout", "60", "--access-logfile", "-"]
