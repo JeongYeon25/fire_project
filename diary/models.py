@@ -49,3 +49,23 @@ class TalkDiaryUsage(models.Model):
 
     def __str__(self):
         return f"{self.owner} {self.date} {self.count}회"
+
+
+class TalkDiaryRun(models.Model):
+    """대화 일기 자동 생성(21시 이후 scheduler) 시도 기록. 화분·날짜마다 한 줄.
+    같은 날 다시 시도하지 않게(실패도 TALK_DIARY_AUTO_MAX_ATTEMPTS번까지) 하고, 전체 하루 한도에 자동 시도 수(attempts)를 더한다.
+    사용자 수동 버튼 한도(TalkDiaryUsage)와는 따로 센다. 30일 지나면 지운다."""
+
+    plant = models.ForeignKey("plants.Plant", on_delete=models.CASCADE, related_name="talk_diary_runs", verbose_name="화분")
+    date = models.DateField("날짜")
+    attempts = models.PositiveIntegerField("시도 수", default=0)
+    ok = models.BooleanField("성공", default=False)
+    error_kind = models.CharField("실패 종류", max_length=30, blank=True)
+    updated_at = models.DateTimeField("마지막 시도", auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plant", "date"], name="unique_talk_diary_run_plant_date")]
+        verbose_name = verbose_name_plural = "대화 일기 자동 생성 기록"
+
+    def __str__(self):
+        return f"{self.plant_id} {self.date} {self.attempts}회"

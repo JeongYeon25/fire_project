@@ -277,6 +277,10 @@ TALK_DIARY_DAILY_LIMIT = env_int("TALK_DIARY_DAILY_LIMIT", 3)  # 사용자당
 TALK_DIARY_GLOBAL_DAILY_LIMIT = env_int("TALK_DIARY_GLOBAL_DAILY_LIMIT", 50)  # 서비스 전체
 TALK_DIARY_MAX_OUTPUT_TOKENS = env_int("TALK_DIARY_MAX_OUTPUT_TOKENS", 1200)
 TALK_DIARY_PAIRS = 20  # 일기 재료로 쓰는 그날 대화(말+답) 쌍, 최근 것부터
+# 자동 생성(scheduler, make_talk_diary --due). 사용자 수동 한도와 따로 세고, 전체 하루 한도에는 함께 센다.
+TALK_DIARY_HOUR = env_int("TALK_DIARY_HOUR", 21)  # 이 시각(서울) 이후, 그날 대화 일기가 없는 화분만
+TALK_DIARY_AUTO_PER_RUN = env_int("TALK_DIARY_AUTO_PER_RUN", 10)  # 한 번 실행에 시도하는 화분 수
+TALK_DIARY_AUTO_MAX_ATTEMPTS = env_int("TALK_DIARY_AUTO_MAX_ATTEMPTS", 2)  # 한 화분 하루 시도 수(실패 포함)
 VISIT_KEEP_DAYS = 30  # 방문 기록 보관 기간
 
 # 알림 메일 (alerts/emails.py). EMAIL_HOST가 비어 있으면 실제로 보내지 않고 터미널에 출력한다.

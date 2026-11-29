@@ -1,18 +1,26 @@
-"""식물과 대화로 쓰는 일기(식물 말투). 다이어리 화면·식물과 대화 창의 버튼으로 만든다(자동 생성은 아직 없음).
+"""식물과 대화로 쓰는 일기(식물 말투). 다이어리 화면·식물과 대화 창의 버튼(수동)과 21시 이후 scheduler(자동)로 만든다.
 
 - 재료는 그날(서울 날짜) 그 화분과 나눈 대화 중 정상 답이 붙은 쌍(오류 안내는 뺌), 최근 TALK_DIARY_PAIRS쌍까지와
   이름·작물·설명(따옴표), 지금 상태 판정(plant_status, 규칙 그대로). 센서 수치·사용자 정보는 넣지 않는다.
 - 대화가 없는 날은 LLM을 부르지 않는다(횟수도 세지 않음).
-- 한도는 DB(TalkDiaryUsage)로 센다. 버튼 한 번 = 1회, 실패도 센다. 형식이 틀리면 같은 1회 안에서 한 번만 다시 묻는다.
-  LLM 오류(시간 초과·네트워크·키)는 바로 실패로 끝내고 예전 일기는 그대로 둔다.
-- 화분·날짜마다 하나(DiaryEntry source="talk"). 다시 만들면 그 하나를 바꾼다.
+- 형식이 틀리면 같은 1회 안에서 한 번만 다시 묻는다. LLM 오류(시간 초과·네트워크·키·한도)는 바로 실패로 끝내고 예전 일기는 그대로 둔다.
+- 화분·날짜마다 하나(DiaryEntry source="talk").
 - 로그에는 결과 종류만 남긴다. 대화·일기 본문은 남기지 않는다(llm.complete도 남기지 않음).
+
+수동(write_talk_diary): 버튼 한 번 = 1회. 사용자 한도 TalkDiaryUsage(TALK_DIARY_DAILY_LIMIT), 실패도 센다. 그날 일기가 있으면 바꾼다.
+자동(run_due, make_talk_diary --due): TALK_DIARY_HOUR(서울) 이후 그날 정상 대화가 있고 대화 일기가 없는 화분만.
+  - 사용자 수동 한도는 쓰지 않는다(자동 때문에 버튼을 못 누르는 일이 없게). 시도는 TalkDiaryRun에 화분·날짜마다 센다.
+  - 전체 하루 한도(TALK_DIARY_GLOBAL_DAILY_LIMIT)는 수동 횟수 + 자동 시도 수를 함께 센다(비용 상한은 하나).
+  - 한 화분은 하루 TALK_DIARY_AUTO_MAX_ATTEMPTS번까지만 시도한다(10분마다 돌아도 실패가 계속 새지 않게).
+  - 한 번 실행에 TALK_DIARY_AUTO_PER_RUN개 화분까지.
+  - quota·auth(다시 보내도 안 풀리는 오류)가 나면 그날 남은 화분은 모두 건너뛴다. 로그는 그때 한 번만.
+  - 이미 대화 일기가 있으면(수동이든 자동이든) 덮어쓰지 않는다.
 """
 
 import logging
 import re
-from dataclasses import dataclass
-from datetime import datetime, time
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -22,13 +30,15 @@ from django.utils import timezone
 from advisor import llm
 from advisor.context import quote
 from advisor.models import TalkMessage
+from plants.models import Plant
 from plants.services import NODATA, OFFLINE, plant_status
 
-from .models import DiaryEntry, TalkDiaryUsage
+from .models import DiaryEntry, TalkDiaryRun, TalkDiaryUsage
 
 logger = logging.getLogger(__name__)
 
 MADE, NO_TALK, DISABLED, LIMIT, GLOBAL_LIMIT, FAILED = "made", "no_talk", "disabled", "limit", "global_limit", "failed"
+EXISTS = "exists"
 
 DIARY_MAX = 600
 SENTENCES = (2, 7)  # 3~5문장을 요청하고, 검증은 조금 넉넉하게
@@ -38,6 +48,9 @@ FENCE = re.compile(r"```[a-z]*\s*(.*?)```", re.S)
 # 센서·대화로 알 수 없는 일. 대화에 나오지 않았는데 일기에 나오면 그 문장을 뺀다.
 INVENTED_WORDS = ("벌레", "해충", "진딧물", "응애", "곰팡이", "병충해", "질병", "병들", "비료", "분갈이", "약을")
 PROVIDER_LABELS = {"openai": "OpenAI"}
+# 다시 보내도 풀리지 않는 오류: 자동 생성은 그날 남은 화분을 모두 건너뛴다
+STOP_FOR_DAY = ("quota", "auth")
+RUN_KEEP_DAYS = 30
 
 SYSTEM_PROMPT = """너는 반려식물 관리 서비스에서 주인의 화분에 사는 식물 자신이다. 오늘 주인과 나눈 대화를 돌아보며 식물의 일기를 쓴다.
 
@@ -157,17 +170,31 @@ def used_today(user, now):
     return TalkDiaryUsage.objects.filter(owner=user, date=today(now)).values_list("count", flat=True).first() or 0
 
 
+def global_used(now):
+    """그날 전체 사용 수 = 수동 버튼 횟수 + 자동 시도 수."""
+    date = today(now)
+    manual = TalkDiaryUsage.objects.filter(date=date).aggregate(n=Sum("count"))["n"] or 0
+    auto = TalkDiaryRun.objects.filter(date=date).aggregate(n=Sum("attempts"))["n"] or 0
+    return manual + auto
+
+
+def global_full(now):
+    return settings.TALK_DIARY_GLOBAL_DAILY_LIMIT > 0 and global_used(now) >= settings.TALK_DIARY_GLOBAL_DAILY_LIMIT
+
+
 def _check_and_count(user, now):
     """한도를 넘으면 LIMIT/GLOBAL_LIMIT, 아니면 1회 세고 None."""
     if settings.TALK_DIARY_DAILY_LIMIT > 0 and used_today(user, now) >= settings.TALK_DIARY_DAILY_LIMIT:
         return LIMIT
-    if settings.TALK_DIARY_GLOBAL_DAILY_LIMIT > 0:
-        total = TalkDiaryUsage.objects.filter(date=today(now)).aggregate(n=Sum("count"))["n"] or 0
-        if total >= settings.TALK_DIARY_GLOBAL_DAILY_LIMIT:
-            return GLOBAL_LIMIT
+    if global_full(now):
+        return GLOBAL_LIMIT
     usage, _ = TalkDiaryUsage.objects.get_or_create(owner=user, date=today(now))
     TalkDiaryUsage.objects.filter(pk=usage.pk).update(count=F("count") + 1)
     return None
+
+
+def _lookup(plant, date):
+    return {"owner_id": plant.owner_id, "plant": plant, "diary_date": date, "source": DiaryEntry.SOURCE_TALK}
 
 
 def _save(user, plant, date, content, now):
@@ -184,6 +211,30 @@ def _save(user, plant, date, content, now):
     return entry, True
 
 
+def _generate(plant, pairs, now):
+    """LLM으로 일기 본문 만들기. (본문, None) 또는 (None, 오류 종류). 형식 오류는 한 번만 다시 묻는다."""
+    material = render_material(
+        {"crop": plant.crop.name, "name": quote(plant.name), "condition": quote(plant.condition)},
+        status_text(plant_status(plant, now)),
+        pairs,
+        today(now),
+    )
+    talk_text = " ".join(f"{a} {b}" for a, b in pairs)
+    messages = [llm.Message("user", material)]
+    for attempt in range(2):
+        try:
+            reply = llm.complete(SYSTEM_PROMPT, messages, max_output_tokens=settings.TALK_DIARY_MAX_OUTPUT_TOKENS)
+        except llm.LLMError as exc:
+            logger.warning("대화 일기 실패 kind=%s", exc.kind)
+            return None, exc.kind
+        try:
+            return clean_reply(reply, talk_text), None
+        except InvalidDiary as exc:
+            logger.warning("대화 일기 형식 오류 kind=%s attempt=%s", exc, attempt + 1)
+            messages = messages + [llm.Message("assistant", reply[:DIARY_MAX * 2]), llm.Message("user", RETRY_NOTE)]
+    return None, "invalid"
+
+
 def write_talk_diary(user, plant, now=None):
     """버튼 한 번 처리. 다른 사람 화분은 뷰에서 404로 막는다(여기서도 확인)."""
     now = now or timezone.now()
@@ -198,29 +249,127 @@ def write_talk_diary(user, plant, now=None):
         refused = _check_and_count(user, now)
     if refused:
         return Result(refused)
-
-    material = render_material(
-        {"crop": plant.crop.name, "name": quote(plant.name), "condition": quote(plant.condition)},
-        status_text(plant_status(plant, now)),
-        pairs,
-        today(now),
-    )
-    talk_text = " ".join(f"{a} {b}" for a, b in pairs)
-    messages = [llm.Message("user", material)]
-    diary = None
-    for attempt in range(2):
-        try:
-            reply = llm.complete(SYSTEM_PROMPT, messages, max_output_tokens=settings.TALK_DIARY_MAX_OUTPUT_TOKENS)
-        except llm.LLMError as exc:
-            logger.warning("대화 일기 실패 kind=%s", exc.kind)
-            return Result(FAILED, error=exc.kind)
-        try:
-            diary = clean_reply(reply, talk_text)
-            break
-        except InvalidDiary as exc:
-            logger.warning("대화 일기 형식 오류 kind=%s attempt=%s", exc, attempt + 1)
-            messages = messages + [llm.Message("assistant", reply[:DIARY_MAX * 2]), llm.Message("user", RETRY_NOTE)]
+    diary, error = _generate(plant, pairs, now)
     if diary is None:
-        return Result(FAILED, error="invalid")
+        return Result(FAILED, error=error)
     entry, replaced = _save(user, plant, today(now), diary, now)
     return Result(MADE, entry, replaced)
+
+
+# ── 자동(21시 이후) ──
+
+
+@dataclass
+class AutoSummary:
+    made: int = 0
+    failed: int = 0
+    skipped: int = 0  # 일기 있음·대화 없음·시도 다 씀
+    stopped: str = ""  # quota/auth(그날 멈춤) / stopped(이미 멈춘 날) / global_limit / disabled / early(시각 전)
+    errors: dict = field(default_factory=dict)  # 실패 종류별 건수
+
+
+def stopped_today(date):
+    """그날 quota·auth로 자동 생성을 멈췄는지(이미 로그를 남겼으면 다시 남기지 않는다)."""
+    return TalkDiaryRun.objects.filter(date=date, error_kind__in=STOP_FOR_DAY).exists()
+
+
+def candidates(now):
+    """그날 정상 답이 있는 대화의 화분(번호 순). 정상 쌍이 있는지는 화분마다 다시 본다."""
+    ids = (
+        TalkMessage.objects.filter(created_at__gte=day_start(now), created_at__lte=now, role=TalkMessage.PLANT, is_error=False)
+        .order_by("plant_id")
+        .values_list("plant_id", flat=True)
+        .distinct()
+    )
+    return Plant.objects.filter(pk__in=list(ids)).select_related("crop", "owner").order_by("pk")
+
+
+def _claim(plant, date):
+    """시도 한 번을 센다. 이미 성공했거나 시도를 다 썼으면 None."""
+    with transaction.atomic():
+        run, _ = TalkDiaryRun.objects.select_for_update().get_or_create(plant=plant, date=date)
+        if run.ok or run.attempts >= settings.TALK_DIARY_AUTO_MAX_ATTEMPTS:
+            return None
+        TalkDiaryRun.objects.filter(pk=run.pk).update(attempts=F("attempts") + 1)
+    run.refresh_from_db()
+    return run
+
+
+def _save_new(plant, date, content, now):
+    """자동 일기는 새로 만들 때만 저장한다. 그 사이 수동으로 만들었으면 그대로 두고 False."""
+    try:
+        with transaction.atomic():
+            DiaryEntry.objects.create(
+                owner_id=plant.owner_id, plant=plant, diary_date=date, source=DiaryEntry.SOURCE_TALK, content=content, created_at=now
+            )
+        return True
+    except IntegrityError:
+        return False
+
+
+def run_due(now=None, dry_run=False):
+    """scheduler(10분마다): TALK_DIARY_HOUR 이후 그날 정상 대화가 있고 대화 일기가 없는 화분의 일기를 만든다. 지난 날은 채우지 않는다.
+    dry_run이면 만들 화분 수만 센다(LLM 호출·저장·시도 기록 없음)."""
+    now = now or timezone.now()
+    date = today(now)
+    summary = AutoSummary()
+    if not dry_run:
+        TalkDiaryRun.objects.filter(date__lt=date - timedelta(days=RUN_KEEP_DAYS)).delete()
+    if timezone.localtime(now).hour < settings.TALK_DIARY_HOUR:
+        summary.stopped = "early"
+        return summary
+    if not llm.is_enabled():
+        summary.stopped = DISABLED
+        return summary
+    if stopped_today(date):
+        summary.stopped = "stopped"
+        return summary
+
+    budget = settings.TALK_DIARY_AUTO_PER_RUN
+    for plant in candidates(now):
+        if budget <= 0:
+            break
+        if DiaryEntry.objects.filter(**_lookup(plant, date)).exists():
+            summary.skipped += 1
+            continue
+        pairs = today_pairs(plant.owner, plant, now)
+        if not pairs:
+            summary.skipped += 1
+            continue
+        if global_full(now):
+            summary.stopped = GLOBAL_LIMIT
+            break
+        if dry_run:
+            summary.made += 1
+            budget -= 1
+            continue
+        run = _claim(plant, date)
+        if run is None:
+            summary.skipped += 1
+            continue
+        budget -= 1
+        try:
+            diary, error = _generate(plant, pairs, now)
+        except Exception as exc:  # 예상 못 한 오류도 scheduler를 깨지 않게. 종류만 남긴다.
+            diary, error = None, f"error:{type(exc).__name__}"[:30]
+            logger.exception("대화 일기 자동 처리 오류 plant=%s kind=%s", plant.pk, type(exc).__name__)
+        if diary is not None:
+            saved = _save_new(plant, date, diary, now)
+            TalkDiaryRun.objects.filter(pk=run.pk).update(ok=True, error_kind="" if saved else EXISTS)
+            if saved:
+                summary.made += 1
+            else:
+                summary.skipped += 1
+            continue
+        summary.failed += 1
+        summary.errors[error] = summary.errors.get(error, 0) + 1
+        if error in STOP_FOR_DAY:
+            # 다시 보내도 안 풀리는 오류: 그날 남은 화분은 모두 건너뛴다(stopped_today가 이 기록을 본다). 로그는 여기서 한 번.
+            TalkDiaryRun.objects.filter(pk=run.pk).update(error_kind=error)
+            logger.warning("대화 일기 자동 생성을 오늘은 멈춰요 kind=%s", error)
+            summary.stopped = error
+            break
+        TalkDiaryRun.objects.filter(pk=run.pk).update(error_kind=(error or "unknown")[:30])
+    if summary.made or summary.failed:
+        logger.info("대화 일기 자동 made=%s failed=%s skipped=%s", summary.made, summary.failed, summary.skipped)
+    return summary
