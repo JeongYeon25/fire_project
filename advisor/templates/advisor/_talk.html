@@ -52,15 +52,15 @@
     </form>
     <p class="chat-privacy">질문과 센서 요약이 {{ talk.ai_company }}로 전송돼요. 식물 말투는 놀이이고 실제 관리 조언은 상담소를 이용하세요.</p>
     <div class="chat-tools" {% if not talk.messages %}hidden{% endif %} data-chat-tools>
-      <form method="post" action="{% url 'diary:talk' %}" class="talk-diary-form" data-talk-diary
-            data-confirm="오늘 나눈 대화로 일기를 쓸까요? 오늘 쓴 대화 일기가 있으면 새 일기로 바뀌어요.">
+      <form method="post" action="{% url 'diary:plant_diary' %}" class="talk-diary-form" data-talk-diary
+            data-confirm="오늘 나눈 대화와 센서 기록으로 식물 일기를 쓸까요? 오늘 일기가 있으면 새 일기로 바뀌어요.">
         {% csrf_token %}
         <input type="hidden" name="plant" value="{{ talk_row.plant.pk }}" data-chat-plant-field>
-        <button type="submit" class="btn btn--small">오늘 대화로 일기 쓰기</button>
+        <button type="submit" class="btn btn--small">식물 일기 쓰기</button>
       </form>
       <button type="button" class="btn btn--ghost btn--small" data-chat-clear>대화 지우기</button>
     </div>
-    <p class="chat-privacy talk-diary-note" data-talk-diary {% if not talk.messages %}hidden{% endif %}>일기를 쓰면 오늘 나눈 대화가 {{ talk.ai_company }}로 전송돼요. 일기는 다이어리에 남아요.</p>
+    <p class="chat-privacy talk-diary-note" data-talk-diary {% if not talk.messages %}hidden{% endif %}>일기를 쓰면 오늘 나눈 대화와 센서 요약이 {{ talk.ai_company }}로 전송돼요. 일기는 다이어리의 '식물이 쓴 일기'에 남아요.</p>
   </div>
   {% endif %}
 </section>

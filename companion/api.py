@@ -16,8 +16,7 @@ from django.views.decorators.http import require_GET, require_POST
 from plants.api import JsonResponse, _parse_json
 from plants.models import SensorDevice
 
-from .models import DeviceDiary
-from .services import MOODS, save_visits
+from .services import MOODS, lcd_diary, save_visits
 
 UNAUTHORIZED = "X-API-Key가 없거나 맞지 않아요."
 FORBIDDEN = "등록되지 않은 기기이거나 이 기기의 키가 아니에요."
@@ -70,7 +69,8 @@ def latest_diary(request):
         return JsonResponse({"error": "device_id가 필요해요."}, status=400)
     if device.device_id != device_id:
         return JsonResponse({"error": FORBIDDEN}, status=403)
-    diary = DeviceDiary.objects.filter(device=device).order_by("-date", "-created_at").first()
+    # 기기가 고른 화분의 식물 일기 중 기분별 문장이 있는 최신 것(없으면 예전 기기 일기). 응답 모양은 그대로.
+    diary = lcd_diary(device)
     if diary is None:
         return JsonResponse({"error": "아직 일기가 없어요."}, status=404)
     lines = diary.lines if isinstance(diary.lines, dict) else {}

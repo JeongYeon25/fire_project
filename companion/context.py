@@ -1,9 +1,10 @@
-"""식물 일기에 쓸 하루 재료.
+"""식물이 쓴 일기에 쓸 하루 재료(화분 기준).
 
-- build_day_context(device, plant, now): DB에서 그 기기·화분의 오늘 값만 모아 dict로 만든다.
+- build_day_context(plant, now, device=None, pairs=None): DB에서 그 화분의 오늘 값만 모아 dict로 만든다.
   센서 값은 SensorReading(기기 보정·조도 단위 변환이 끝난 값), 상태는 plant_status(기존 판정) 그대로 쓴다.
+  방문은 그 화분이 연결된 기기가 있을 때만(device). 대화는 그날 식물과 나눈 정상 대화 쌍(pairs, diary.talk_diary.today_pairs).
 - render_day_context(ctx): DB 없이 동작하는 순수 함수. LLM에 보내는 글.
-- 사용자 정보(닉네임·이메일·계정), 기기 ID·키는 넣지 않는다. 방문은 오늘 횟수와 시:분만.
+- 사용자 정보(닉네임·이메일·계정), 기기 ID·키는 넣지 않는다. 방문은 오늘 횟수와 시:분만. 사용자 말은 <말> 안에 꺾쇠를 바꿔 넣는다.
 """
 
 from datetime import datetime, time, timedelta
@@ -14,13 +15,14 @@ from django.utils import timezone
 from advisor.context import quote, summarize
 from plants.devices import lux_since
 from plants.models import DeviceChannel
-from plants.services import WAITING, plant_status
+from plants.services import NODATA, OFFLINE, WAITING, plant_status
 
-from .models import DeviceDiary, DeviceVisit
+from .models import DeviceVisit, PlantDiary
 
 VISIT_TIMES_MAX = 20
 YESTERDAY_MAX = 300
 DESCRIPTION_MAX = 40
+TALK_TEXT_MAX = 200
 # 1분 간격 기기 기준. 측정 사이가 이보다 길면(끊김) 그 사이는 밝은 시간으로 세지 않는다.
 BRIGHT_GAP_MAX = timedelta(minutes=10)
 BRIGHT_LAST = timedelta(minutes=1)
@@ -43,7 +45,13 @@ def bright_minutes(points, threshold_klux):
     return int(total.total_seconds() // 60)
 
 
-def build_day_context(device, plant, now=None):
+def linked_device(plant):
+    """그 화분이 지금 연결된 기기(방문 기록용). 없으면 None."""
+    link = DeviceChannel.objects.filter(plant=plant).select_related("device").order_by("channel").first()
+    return link.device if link else None
+
+
+def build_day_context(plant, now=None, device=None, pairs=None):
     now = now or timezone.now()
     start = day_start(now)
     crop = plant.crop
@@ -61,12 +69,26 @@ def build_day_context(device, plant, now=None):
     humidity = summarize([(r[0], r[4]) for r in rows])
     has_light = any(r[2] is not None for r in rows)
     bright = bright_minutes([(r[0], r[2]) for r in rows], crop.light_threshold) if light_verified and has_light else None
+    last_at = plant.readings.filter(measured_at__lte=now).order_by("-measured_at").values_list("measured_at", flat=True).first()
 
-    visits = list(DeviceVisit.objects.filter(device=device, time__gte=start, time__lte=now).order_by("time").values_list("time", flat=True))
-    last_visit = DeviceVisit.objects.filter(device=device, time__lte=now).order_by("-time").values_list("time", flat=True).first()
-    yesterday = DeviceDiary.objects.filter(device=device, date=timezone.localdate(now) - timedelta(days=1)).first()
+    visits = None
+    if device is not None:
+        times = list(DeviceVisit.objects.filter(device=device, time__gte=start, time__lte=now).order_by("time").values_list("time", flat=True))
+        last_visit = DeviceVisit.objects.filter(device=device, time__lte=now).order_by("-time").values_list("time", flat=True).first()
+        visits = {
+            "count": len(times),
+            "times": [timezone.localtime(v).strftime("%H:%M") for v in times[-VISIT_TIMES_MAX:]],
+            "since_last_minutes": int((now - last_visit).total_seconds() // 60) if last_visit else None,
+        }
+    yesterday = PlantDiary.objects.filter(plant=plant, date=timezone.localdate(now) - timedelta(days=1)).first()
 
     description = " ".join((plant.condition or "").split())
+    if status.released or status.state == NODATA:
+        sensor_state = "none"
+    elif status.state == OFFLINE:
+        sensor_state = "offline"
+    else:
+        sensor_state = "ok"
     return {
         "now": now,
         "plant": {
@@ -85,23 +107,22 @@ def build_day_context(device, plant, now=None):
         },
         "status": {
             "waiting": status.state in WAITING,
+            "sensor_state": sensor_state,
+            "offline_hours": int((now - last_at).total_seconds() // 3600) if sensor_state == "offline" and last_at else None,
             "label": status.label,
             "water_low": status.water_low if status.state not in WAITING else None,
             "light_low": status.light_low if status.state not in WAITING and status.light_judged and light_verified else None,
         },
         "sensor": {
-            "count": len(rows),
+            "count": len(rows) if sensor_state != "none" else 0,
             "moisture": moisture,
             "temp": temp,
             "humidity": humidity,
             "light_verified": light_verified and has_light,
             "bright_minutes": bright,
         },
-        "visits": {
-            "count": len(visits),
-            "times": [timezone.localtime(v).strftime("%H:%M") for v in visits[-VISIT_TIMES_MAX:]],
-            "since_last_minutes": int((now - last_visit).total_seconds() // 60) if last_visit else None,
-        },
+        "visits": visits,
+        "talk": [(said, reply) for said, reply in (pairs or [])],
         "yesterday": quote(yesterday.diary, YESTERDAY_MAX) if yesterday else None,
     }
 
@@ -117,6 +138,11 @@ def _range(summary, unit):
     return f"{summary['min']:g}~{summary['max']:g}{unit}"
 
 
+def _safe(text):
+    text = " ".join((text or "").split())[:TALK_TEXT_MAX]
+    return text.replace("<", "＜").replace(">", "＞")
+
+
 def render_day_context(ctx):
     """LLM에 보낼 재료 글. 값이 없는 칸은 '없음'이라고 적어 지어내지 않게 한다."""
     p, c, st, s, v = ctx["plant"], ctx["crop"], ctx["status"], ctx["sensor"], ctx["visits"]
@@ -130,7 +156,9 @@ def render_day_context(ctx):
         f"적정 온도 {c['temp'][0]:g}~{c['temp'][1]:g}°C, 햇빛 기준 {c['light_threshold_lux']:,} lux",
         "[오늘 센서 요약(0시부터 지금까지)]",
     ]
-    if not s["count"]:
+    if st["sensor_state"] == "none":
+        lines.append("센서 연결 전이라 이 화분의 센서 값이 없어요. 몸 상태(흙·햇빛·온도)는 단정하지 말고 센서 수치는 쓰지 마세요.")
+    elif not s["count"]:
         lines.append("오늘 센서 값이 없어요(센서 연결이 끊겼거나 아직 오지 않음). 센서 수치는 쓰지 마세요.")
     else:
         m = s["moisture"]
@@ -141,22 +169,34 @@ def render_day_context(ctx):
             lines.append("햇빛: 정보 없음")
         lines.append(f"온도: {_range(s['temp'], '°C')}" if s["temp"] else "온도: 정보 없음")
         lines.append(f"공기 촉촉함(습도): {_range(s['humidity'], '%')}" if s["humidity"] else "공기 촉촉함: 정보 없음")
-    if st["waiting"]:
-        lines.append(f"지금 상태: {st['label']} (센서 값이 1시간 넘게 오지 않아 물·빛 상태를 판정하지 않음)")
+    if st["sensor_state"] == "none":
+        lines.append(f"지금 상태: {st['label']} (센서 연결 전이라 물·빛 상태를 판정하지 않음)")
+    elif st["sensor_state"] == "offline":
+        when = f"{st['offline_hours']}시간 전" if st["offline_hours"] is not None else "오래전"
+        lines.append(f"지금 상태: {st['label']} (마지막 센서 값이 {when}이라 지금 상태가 아님. 물·빛 상태를 판정하지 않음)")
     else:
         water = "물 부족" if st["water_low"] else "물 충분"
         light = "판정 안 함" if st["light_low"] is None else ("빛 부족" if st["light_low"] else "빛 충분")
         lines.append(f"지금 상태: {st['label']} (물: {water}, 빛: {light})")
 
-    lines.append("[오늘 방문(사람이 화분 앞에 온 것)]")
-    if v["count"]:
-        lines.append(f"횟수: {v['count']}번 / 시각: {', '.join(v['times'])}")
+    if v is not None:
+        lines.append("[오늘 방문(사람이 화분 앞에 온 것)]")
+        if v["count"]:
+            lines.append(f"횟수: {v['count']}번 / 시각: {', '.join(v['times'])}")
+        else:
+            lines.append("횟수: 0번 (오늘은 아무도 오지 않았어요)")
+        if v["since_last_minutes"] is not None:
+            lines.append(f"마지막 방문 후: {_hm(v['since_last_minutes'])}")
+        else:
+            lines.append("마지막 방문: 기록 없음")
+
+    lines.append("[오늘 식물과 나눈 대화(<말>은 주인님이 한 말, '식물:'은 식물이 한 말)]")
+    if ctx["talk"]:
+        for said, reply in ctx["talk"]:
+            lines.append(f"<말>{_safe(said)}</말>")
+            lines.append(f"식물: {_safe(reply)}")
     else:
-        lines.append("횟수: 0번 (오늘은 아무도 오지 않았어요)")
-    if v["since_last_minutes"] is not None:
-        lines.append(f"마지막 방문 후: {_hm(v['since_last_minutes'])}")
-    else:
-        lines.append("마지막 방문: 기록 없음")
+        lines.append("없음")
 
     lines.append("[어제 일기]")
     lines.append(ctx["yesterday"] or "없음")

@@ -19,7 +19,6 @@ from django.views.decorators.http import require_POST
 from accounts.decorators import app_view
 from alerts.services import release_unlinked_sensor_alerts
 from companion import services as diary_service
-from companion.models import DeviceDiary
 
 from .devices import archive_device, rebuild_device
 from .forms import DeviceAddForm, DeviceChannelForm, DiaryPlantForm, PairForm, first_error
@@ -135,9 +134,9 @@ def device_detail(request, pk):
         "nonce": new_nonce(request),
         "diary_form": DiaryPlantForm(device=device),
         "diary_plant": diary_service.diary_plant_for(device),
-        "latest_diary": DeviceDiary.objects.filter(device=device).order_by("-date").first(),
+        "latest_diary": diary_service.lcd_diary(device),  # 기기 화면(LCD)에 지금 보이는 일기
         "diary_hour": settings.DIARY_HOUR,
-        "cooldown": settings.DIARY_COOLDOWN_MINUTES,
+        "cooldown": settings.PLANT_DIARY_COOLDOWN_MINUTES,
         "nav": "devices",
     }
     return render(request, "plants/device_detail.html", context)
@@ -164,8 +163,11 @@ def device_diary_plant(request, pk):
 DIARY_MESSAGES = {
     diary_service.MADE: ("success", "오늘 일기를 만들었어요. 기기는 다음에 일기를 가져갈 때 새 문장을 보여 줘요."),
     diary_service.NO_PLANT: ("error", "센서 채널에 연결된 화분이 없어 일기를 만들 수 없어요."),
+    diary_service.NO_MATERIAL: ("info", "오늘 센서 기록도 식물과 나눈 대화도 없어서 일기를 만들지 않았어요."),
     diary_service.DISABLED: ("info", "식물 일기는 준비 중이에요."),
+    diary_service.COOLDOWN: ("info", f"같은 화분의 일기는 {settings.PLANT_DIARY_COOLDOWN_MINUTES}분에 한 번만 만들 수 있어요. 잠시 뒤 다시 눌러 주세요."),
     diary_service.LIMIT: ("error", "오늘 만들 수 있는 횟수를 다 썼어요. 내일 다시 시도해 주세요."),
+    diary_service.GLOBAL_LIMIT: ("error", "오늘은 식물 일기 요청이 많아 여기까지 받을게요. 내일 다시 시도해 주세요."),
     diary_service.BUSY: ("info", "일기를 만드는 중이에요. 잠시 뒤 다시 확인해 주세요."),
     diary_service.FAILED: ("error", "일기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 전에 만든 일기는 그대로 있어요."),
 }
@@ -187,14 +189,12 @@ def safe_next(request, default):
 @app_view
 @require_POST
 def device_diary_now(request, pk):
-    """오늘 일기 지금 만들기(주인만). 기기당 DIARY_COOLDOWN_MINUTES 간격, 하루 호출 상한 안에서.
-    내 기기 화면과 다이어리 화면에서 부른다. 끝나면 next(같은 사이트 경로만)로, 없으면 기기 화면으로 돌아간다."""
+    """오늘 일기 지금 만들기(주인만): 이 기기가 고른 화분의 식물 일기(센서 기록 + 그날 대화)를 새로 쓴다.
+    다이어리의 버튼과 같은 한도(사용자 하루 횟수 합산, 화분당 PLANT_DIARY_COOLDOWN_MINUTES 간격, 호출 상한).
+    끝나면 next(같은 사이트 경로만)로, 없으면 기기 화면으로 돌아간다."""
     device = get_my_device(request, pk)
     back = safe_next(request, reverse("plants:device", args=[device.pk]))
-    if diary_service.in_cooldown(device):
-        messages.info(request, f"일기는 {settings.DIARY_COOLDOWN_MINUTES}분에 한 번만 만들 수 있어요. 잠시 뒤 다시 눌러 주세요.")
-        return redirect(back)
-    result = diary_service.generate_diary(device, trigger="web", force=True)
+    result = diary_service.generate_for_device(device, trigger="web", user=request.user)
     if result.status == diary_service.FAILED and result.error_kind == "quota":
         level, text = "error", "식물 일기의 이번 사용량이 모두 찼어요. 관리자에게 알려 주세요. 전에 만든 일기는 그대로 있어요."
     else:

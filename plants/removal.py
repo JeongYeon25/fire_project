@@ -15,7 +15,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from advisor.models import ChatMessage, TalkMessage
-from companion.models import DeviceDiary
+from companion.models import DeviceDiary, PlantDiary
 from diary.models import DiaryEntry
 
 from .devices import record_link_change
@@ -39,7 +39,7 @@ def plant_delete_counts(plant):
         "tasks": Task.objects.filter(owner_id=plant.owner_id, plant=plant).count(),
         "chats": ChatMessage.objects.filter(owner_id=plant.owner_id, plant=plant).count(),
         "talks": TalkMessage.objects.filter(owner_id=plant.owner_id, plant=plant).count(),
-        "plant_diaries": DeviceDiary.objects.filter(plant=plant).count(),
+        "plant_diaries": PlantDiary.objects.filter(plant=plant).count(),  # 식물이 쓴 일기(화분과 함께 지워짐)
     }
 
 

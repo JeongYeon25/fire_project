@@ -12,7 +12,7 @@
 
 from django.utils import timezone
 
-from companion.models import DeviceDiary, DeviceVisit
+from companion.models import DeviceVisit, PlantDiary
 from plants.devices import lux_since
 from plants.models import DeviceChannel
 from plants.services import NODATA, OFFLINE, plant_status
@@ -72,7 +72,7 @@ def build_talk_context(plant, now=None):
 
     visit = last_visit(plant, now)
     visit_minutes = int((now - visit).total_seconds() // 60) if visit else None
-    diary = DeviceDiary.objects.filter(plant=plant, date=timezone.localdate(now)).values_list("diary", flat=True).first()
+    diary = PlantDiary.objects.filter(plant=plant, date=timezone.localdate(now)).values_list("diary", flat=True).first()
     description = " ".join((plant.condition or "").split())
     return {
         "name": quote(plant.name),

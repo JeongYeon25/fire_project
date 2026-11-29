@@ -6,8 +6,6 @@ from unittest import mock
 
 from django.test import SimpleTestCase, override_settings
 
-from diary import talk_diary
-from diary.test_talk_diary import TalkDiaryTestCase
 
 from . import llm, services, talk
 from .tests import FAKE_KEY, LLM_ON, ChatTestCase, FakeSend, openai_reply
@@ -170,21 +168,3 @@ class QuotaTextTests(ChatTestCase):
     def test_talk_has_quota_text(self):
         self.assertIn("quota", talk.ERROR_TEXTS)
         self.assertNotIn("AI 상담", talk.ERROR_TEXTS["quota"] + services.ERROR_TEXTS["quota"])
-
-
-class TalkDiaryQuotaTests(TalkDiaryTestCase):
-    def test_quota_message_and_old_diary_kept(self):
-        self.talk("안녕?", "안녕하세요 주인님~")
-        with self.assertLogs("advisor.llm", level="WARNING"), self.assertLogs("diary.talk_diary", level="WARNING"):
-            res, fake = self.make(fake=FakeSend(quota_reply(type_="insufficient_quota")))
-        self.assertContains(res, "대화 일기의 이번 사용량이 모두 찼어요.")
-        self.assertEqual(len(fake.calls), 1)  # 한도 오류는 다시 보내지 않는다
-
-    def test_result_error_kinds(self):
-        self.talk("안녕?", "안녕하세요 주인님~")
-        with mock.patch.object(llm, "_send", FakeSend(llm.LLMError("timeout"))), self.assertLogs("diary.talk_diary", level="WARNING"),                 self.assertLogs("advisor.llm", level="WARNING"):
-            self.assertEqual(talk_diary.write_talk_diary(self.user, self.plant).error, "timeout")
-        with mock.patch.object(llm, "_send", FakeSend(openai_reply("짧음"))), self.assertLogs("diary.talk_diary", level="WARNING"):
-            result = talk_diary.write_talk_diary(self.user, self.plant)
-        self.assertEqual((result.status, result.error), (talk_diary.FAILED, "invalid"))
-

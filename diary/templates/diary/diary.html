@@ -19,23 +19,6 @@
       {% endfor %}
       <div class="form-actions"><button class="btn" type="submit">남기기</button></div>
     </form>
-    {% if talk_diary_on and plants %}
-    <div class="talk-diary" id="talk-diary">
-      <h3 class="talk-diary__title">오늘 대화로 일기 쓰기</h3>
-      <p class="small muted">오늘 식물과 나눈 대화를 식물이 일기로 정리해요. 같은 날 다시 쓰면 그날 대화 일기가 새 일기로 바뀌어요.</p>
-      <form method="post" action="{% url 'diary:talk' %}" data-confirm="오늘 나눈 대화로 일기를 쓸까요? 오늘 쓴 대화 일기가 있으면 새 일기로 바뀌어요.">
-        {% csrf_token %}
-        <div class="field">
-          <label for="talk-diary-plant">화분</label>
-          <select id="talk-diary-plant" name="plant">
-            {% for plant in plants %}<option value="{{ plant.pk }}" {% if plant == talk_diary_plant %}selected{% endif %}>{{ plant.title }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="form-actions"><button class="btn btn--small" type="submit">대화로 일기 쓰기</button></div>
-      </form>
-      <p class="chat-privacy">오늘 나눈 대화가 {{ ai_company }}로 전송돼 일기로 정리돼요.</p>
-    </div>
-    {% endif %}
   </section>
 
   <div class="diary-side">
@@ -50,12 +33,11 @@
     {% if entries %}
     <ul class="diary-list">
       {% for entry in entries %}
-      <li class="diary-entry {% if entry.is_auto %}diary-entry--auto{% endif %}{% if entry.is_talk %} diary-entry--talk{% endif %}">
+      <li class="diary-entry {% if entry.is_auto %}diary-entry--auto{% endif %}">
         <div class="diary-entry__meta">
           <time datetime="{{ entry.created_at|date:'c' }}"><strong>{{ entry.created_at|date:"n월 j일 H:i" }}</strong></time>
           {% if entry.plant %}<span class="tag tag--slot"><span class="dot" style="--c: {{ entry.plant.color }}"></span> {{ entry.plant.title }}</span>{% endif %}
           {% if entry.is_auto %}<span class="tag">자동 기록</span>{% endif %}
-          {% if entry.is_talk %}<span class="tag">식물과 대화로 쓴 일기</span>{% endif %}
         </div>
         <p>{{ entry.content }}</p>
       </li>
@@ -70,21 +52,24 @@
     {% endif %}
   </section>
 
-  {% if plant_diaries or diary_devices %}
-  <section class="win win--purple diary-plant" aria-labelledby="plant-diary-title">
+  {% if plants %}
+  <section class="win win--purple diary-plant" aria-labelledby="plant-diary-title" id="plant-diary">
     <h2 id="plant-diary-title">식물이 쓴 일기</h2>
-    <p class="small muted" style="margin-bottom:10px">매일 밤 센서 값과 방문 기록을 보고 식물이 직접 남긴 일기예요. 기기 화면에도 보여요.</p>
-    {% if diary_devices %}
-    <div class="diary-make">
-      {% for device in diary_devices %}
-      <form method="post" action="{% url 'plants:device_diary_now' device.pk %}" data-confirm="오늘 일기를 지금 새로 만들까요? 오늘 일기가 있으면 새 일기로 바뀌어요.">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{{ diary_next }}">
-        <button type="submit" class="btn btn--small">{% if diary_devices|length > 1 %}{{ device.title }} {% endif %}오늘 일기 지금 만들기</button>
-      </form>
-      {% endfor %}
-      <p class="muted small">{{ cooldown }}분에 한 번, 하루에 정해진 횟수까지 만들 수 있어요.</p>
-    </div>
+    <p class="small muted" style="margin-bottom:10px">매일 밤 센서 기록과 그날 나눈 대화를 보고 식물이 직접 남긴 일기예요. 센서 기기에 연결한 화분은 기기 화면에도 보여요.</p>
+    {% if plant_diary_on %}
+    <form method="post" action="{% url 'diary:plant_diary' %}" class="diary-make" data-plant-diary
+          data-confirm="오늘 센서 기록과 나눈 대화로 식물 일기를 쓸까요? 오늘 일기가 있으면 새 일기로 바뀌어요.">
+      {% csrf_token %}
+      <div class="field">
+        <label for="plant-diary-plant">화분</label>
+        <select id="plant-diary-plant" name="plant">
+          {% for plant in plants %}<option value="{{ plant.pk }}" {% if plant == plant_diary_plant %}selected{% endif %}>{{ plant.title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-actions"><button type="submit" class="btn btn--small">오늘 일기 쓰기</button></div>
+      <p class="muted small">같은 화분은 {{ cooldown }}분에 한 번{% if plant_diary_left is not None %}, 오늘 {{ plant_diary_left }}번 더 쓸 수 있어요{% endif %}.</p>
+      <p class="chat-privacy">오늘 나눈 대화와 센서 요약이 {{ ai_company }}로 전송돼 일기로 정리돼요.</p>
+    </form>
     {% endif %}
     {% if plant_diaries %}
     <ul class="diary-list">
@@ -92,15 +77,16 @@
       <li class="diary-entry diary-entry--plant">
         <div class="diary-entry__meta">
           <time datetime="{{ item.date|date:'Y-m-d' }}"><strong>{{ item.date|date:"n월 j일" }}</strong></time>
-          {% if item.plant %}<span class="tag tag--slot"><span class="dot" style="--c: {{ item.plant.color }}"></span> {{ item.plant.title }}</span>{% endif %}
-          <span class="tag">식물이 쓴 일기</span>
+          <span class="tag tag--slot"><span class="dot" style="--c: {{ item.plant.color }}"></span> {{ item.plant.title }}</span>
+          {% if item.used_sensor %}<span class="tag tag--sensor">{% pixel "drop" 12 "" %}센서 기록</span>{% endif %}
+          {% if item.used_talk %}<span class="tag tag--talk">{% pixel "heart" 12 "" %}대화 반영</span>{% endif %}
         </div>
         <p>{{ item.diary }}</p>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="muted">아직 식물이 쓴 일기가 없어요.</p>
+    <p class="muted">{% if slot %}이 화분이 쓴 일기가 아직 없어요.{% else %}아직 식물이 쓴 일기가 없어요.{% endif %} 식물과 이야기하거나 센서를 연결하면 매일 밤 식물이 일기를 써요.</p>
     {% endif %}
   </section>
   {% endif %}

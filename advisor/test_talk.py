@@ -7,7 +7,7 @@ from unittest import mock
 from django.test import override_settings
 from django.utils import timezone
 
-from companion.models import DeviceDiary, DeviceVisit
+from companion.models import DeviceDiary, DeviceVisit, PlantDiary
 from plants.models import DeviceChannel, SensorDevice
 
 from . import llm, talk
@@ -209,9 +209,10 @@ class TalkContextTests(TalkTestCase):
 
     def test_today_diary_only(self):
         device, _ = self.device_plant()
-        DeviceDiary.objects.create(device=device, plant=self.plant, date=timezone.localdate() - timedelta(days=1), diary="어제 일기")
+        PlantDiary.objects.create(plant=self.plant, date=timezone.localdate() - timedelta(days=1), diary="어제 일기")
+        DeviceDiary.objects.create(device=device, plant=self.plant, date=timezone.localdate(), diary="예전 기기 일기는 안 읽어요.")
         self.assertIn("오늘 일기: 없음", render_talk_context(build_talk_context(self.plant)))
-        DeviceDiary.objects.create(device=device, plant=self.plant, date=timezone.localdate(), diary="오늘은 햇빛을 많이 봤어요.")
+        PlantDiary.objects.create(plant=self.plant, date=timezone.localdate(), diary="오늘은 햇빛을 많이 봤어요.")
         self.assertIn('오늘 일기: "오늘은 햇빛을 많이 봤어요."', render_talk_context(build_talk_context(self.plant)))
 
     def test_reply_cleaning(self):

@@ -6,8 +6,8 @@ from django.utils import timezone
 class DiaryEntry(models.Model):
     """나만 보는 식물 일기. is_auto면 서비스가 남긴 자동 기록.
 
-    source="talk"는 그날 식물과 나눈 대화로 쓴 일기(diary/talk_diary.py, 식물 말투). 화분·날짜(diary_date)마다 하나이고,
-    다시 만들면 그 하나를 바꾼다. 직접 쓴 일기(source="")는 diary_date를 쓰지 않는다.
+    source="talk"는 예전 대화 일기(더 만들지 않음). '식물이 쓴 일기'(companion.PlantDiary)로 복사됐고, 내 다이어리 목록에는
+    보이지 않는다(행은 남김, 정리는 따로 승인한 뒤). 직접 쓴 일기(source="")는 diary_date를 쓰지 않는다.
     """
 
     SOURCE_TALK = "talk"
@@ -52,7 +52,8 @@ class TalkDiaryUsage(models.Model):
 
 
 class TalkDiaryRun(models.Model):
-    """대화 일기 자동 생성(21시 이후 scheduler) 시도 기록. 화분·날짜마다 한 줄.
+    """(예전 기록, 더 쓰지 않음) 대화 일기 자동 생성 시도 기록. 대화 일기가 '식물이 쓴 일기'로 합쳐져 지금은 companion.PlantDiaryRun을 쓴다.
+    정리 단계(따로 승인)에서 표와 함께 지운다. 화분·날짜마다 한 줄.
     같은 날 다시 시도하지 않게(실패도 TALK_DIARY_AUTO_MAX_ATTEMPTS번까지) 하고, 전체 하루 한도에 자동 시도 수(attempts)를 더한다.
     사용자 수동 버튼 한도(TalkDiaryUsage)와는 따로 센다. 30일 지나면 지운다."""
 

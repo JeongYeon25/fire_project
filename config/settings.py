@@ -265,22 +265,17 @@ TALK_HISTORY_PAIRS = 3  # 함께 보내는 직전 대화(말+답) 쌍
 # 출력 한도(추론 토큰 포함). 답은 한두 문장이지만 추론 모델이 생각하는 몫까지 넉넉히 둔다.
 TALK_MAX_OUTPUT_TOKENS = env_int("TALK_MAX_OUTPUT_TOKENS", 600)
 
-# Pi LCD 화면용 식물 일기(companion 앱). LLM 설정(회사·키·모델)은 위 상담소와 같이 쓴다.
-DIARY_HOUR = env_int("DIARY_HOUR", 21)  # 매일 이 시각(서울) 이후 scheduler가 오늘 일기를 만든다
-DIARY_DAILY_CALL_LIMIT = env_int("DIARY_DAILY_CALL_LIMIT", 4)  # 기기 하나의 하루 LLM 호출 상한(재요청 포함)
-DIARY_GLOBAL_DAILY_CALL_LIMIT = env_int("DIARY_GLOBAL_DAILY_CALL_LIMIT", 10)  # 서비스 전체 하루 상한
+# 식물이 쓴 일기(companion 앱, 화분 기준 하루 하나 — 센서 기록 + 그날 식물과 나눈 대화). LLM 설정은 위 상담소와 같이 쓴다.
+DIARY_HOUR = env_int("DIARY_HOUR", 21)  # 매일 이 시각(서울) 이후 scheduler가 그날 일기가 없는 화분의 일기를 만든다
 DIARY_MAX_OUTPUT_TOKENS = env_int("DIARY_MAX_OUTPUT_TOKENS", 1500)
-DIARY_COOLDOWN_MINUTES = 10  # 내 기기 화면 "오늘 일기 지금 만들기" 기기당 간격
-
-# 식물과 대화로 쓰는 일기(diary/talk_diary.py). 버튼 한 번 = 1회(형식이 틀려 한 번 더 묻는 것도 그 1회 안), 실패도 센다. 0이면 제한 없음.
-TALK_DIARY_DAILY_LIMIT = env_int("TALK_DIARY_DAILY_LIMIT", 3)  # 사용자당
-TALK_DIARY_GLOBAL_DAILY_LIMIT = env_int("TALK_DIARY_GLOBAL_DAILY_LIMIT", 50)  # 서비스 전체
-TALK_DIARY_MAX_OUTPUT_TOKENS = env_int("TALK_DIARY_MAX_OUTPUT_TOKENS", 1200)
 TALK_DIARY_PAIRS = 20  # 일기 재료로 쓰는 그날 대화(말+답) 쌍, 최근 것부터
-# 자동 생성(scheduler, make_talk_diary --due). 사용자 수동 한도와 따로 세고, 전체 하루 한도에는 함께 센다.
-TALK_DIARY_HOUR = env_int("TALK_DIARY_HOUR", 21)  # 이 시각(서울) 이후, 그날 대화 일기가 없는 화분만
-TALK_DIARY_AUTO_PER_RUN = env_int("TALK_DIARY_AUTO_PER_RUN", 10)  # 한 번 실행에 시도하는 화분 수
-TALK_DIARY_AUTO_MAX_ATTEMPTS = env_int("TALK_DIARY_AUTO_MAX_ATTEMPTS", 2)  # 한 화분 하루 시도 수(실패 포함)
+# 한도(0이면 그 한도 없음). 호출 수는 형식이 틀려 한 번 더 묻는 것까지 센다. 실패도 센다.
+PLANT_DIARY_USER_DAILY_LIMIT = env_int("PLANT_DIARY_USER_DAILY_LIMIT", 3)  # 사용자 버튼(다이어리·식물과 대화·내 기기 합산) 하루 횟수
+PLANT_DIARY_PLANT_DAILY_CALL_LIMIT = env_int("PLANT_DIARY_PLANT_DAILY_CALL_LIMIT", 4)  # 화분 하나의 하루 LLM 호출 상한
+PLANT_DIARY_GLOBAL_DAILY_CALL_LIMIT = env_int("PLANT_DIARY_GLOBAL_DAILY_CALL_LIMIT", 60)  # 서비스 전체 하루 LLM 호출 상한(버튼+자동)
+PLANT_DIARY_AUTO_MAX_ATTEMPTS = env_int("PLANT_DIARY_AUTO_MAX_ATTEMPTS", 2)  # 자동: 화분 하나의 하루 시도 수(사용자 버튼 횟수와 따로)
+PLANT_DIARY_AUTO_PER_RUN = env_int("PLANT_DIARY_AUTO_PER_RUN", 10)  # 자동: 한 번 실행에 시도하는 화분 수
+PLANT_DIARY_COOLDOWN_MINUTES = 10  # 버튼: 화분 하나에 이 간격으로만
 VISIT_KEEP_DAYS = 30  # 방문 기록 보관 기간
 
 # 알림 메일 (alerts/emails.py). EMAIL_HOST가 비어 있으면 실제로 보내지 않고 터미널에 출력한다.

@@ -42,7 +42,7 @@
 
   <section class="win win--purple" aria-labelledby="lcd-diary-title">
     <h2 id="lcd-diary-title">화면 속 식물 일기</h2>
-    <p class="small">기기 화면(LCD)에 띄울 식물 일기와 기분별 짧은 문장이에요. 매일 밤 {{ diary_hour }}시에 그날의 센서 값과 방문 기록으로 새로 써요.</p>
+    <p class="small">기기 화면(LCD)에 띄울 식물 일기와 기분별 짧은 문장이에요. 매일 밤 {{ diary_hour }}시에 고른 화분의 센서 값·방문 기록과 그날 나눈 대화로 새로 써요. 다이어리의 '식물이 쓴 일기'에도 남아요.</p>
     {% if diary_form.fields.plant.queryset.exists %}
     <form method="post" action="{% url 'plants:device_diary_plant' device.pk %}">
       {% csrf_token %}
@@ -76,7 +76,7 @@
       {% csrf_token %}
       <div class="form-actions" style="margin-top:10px"><button type="submit" class="btn btn--small">오늘 일기 지금 만들기</button></div>
     </form>
-    <p class="muted small">{{ cooldown }}분에 한 번, 하루에 정해진 횟수까지 만들 수 있어요.</p>
+    <p class="muted small">같은 화분은 {{ cooldown }}분에 한 번, 다이어리 버튼과 합쳐 하루에 정해진 횟수까지 만들 수 있어요.</p>
     {% endif %}
   </section>
 

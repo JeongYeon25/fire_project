@@ -59,13 +59,13 @@ python manage.py runserver
 - `POST /api/visits` — 본문 `{"device_id": "...", "visits": [{"time": "2026-11-17T09:02:11"}]}`(시간대가 없으면 서울 시각, 한 번에 200줄까지). 같은 기기·시각은 덮어쓰고, 잘못된 줄은 건너뛰어 항상 200 `{"saved": N, "skipped": [...]}`. 방문 기록은 30일 뒤 지워집니다.
 - `GET /api/diary/latest?device_id=...` — 가장 최근 식물 일기 `{"date", "created_at", "diary", "lines": {"happy": [...], "sad": [...], "angry": [...]}}`, 아직 없으면 404.
 
-식물 일기는 매일 21시(서울) 이후 scheduler가 그날의 센서 요약·방문 기록·어제 일기로 LLM에 한 번 요청해 만듭니다(형식이 틀리면 한 번만 다시 요청, 기기당·전체 하루 호출 상한, 실패하면 전날 일기 유지). 어떤 화분이 쓸지는 "내 기기" 화면에서 고르고(비우면 가장 낮은 채널의 화분), 같은 화면의 "오늘 일기 지금 만들기"(10분에 한 번)나 `python manage.py make_device_diary --device <기기 ID> [--force] [--dry-run]`으로 바로 만들 수 있습니다. 웹 다이어리에는 "식물이 쓴 일기"로 읽기 전용으로 보입니다.
+식물이 쓴 일기는 화분마다 하루 하나입니다. 그날의 센서 요약·방문 기록(기기에 연결된 화분)·그날 식물과 나눈 대화·어제 일기로 LLM에 한 번 요청해 일기와 LCD용 기분별 짧은 문장을 함께 씁니다(형식이 틀리면 한 번만 다시 요청, 대화에 나오지 않은 사건 낱말이 든 문장은 뺌, 실패하면 전에 쓴 일기 유지). 매일 21시(서울) 이후 scheduler(`python manage.py make_plant_diary --due [--dry-run]`)가 기기가 고른 화분과 그날 대화가 있는 화분 중 그날 일기가 없는 것만 만듭니다(덮어쓰지 않음, 한 번에 10개·화분당 하루 2번 시도, 사용량 한도·키 오류면 그날 멈춤). 버튼은 다이어리 '식물이 쓴 일기'의 "오늘 일기 쓰기", 식물과 대화 창의 "식물 일기 쓰기", 내 기기 화면의 "오늘 일기 지금 만들기"이고 그날 일기를 새로 씁니다(세 버튼 합쳐 사용자 하루 3번, 같은 화분 10분에 한 번). 호출 상한은 화분당 하루 4번·전체 하루 60번(버튼+자동)입니다. LCD 화면(`/api/diary/latest`)은 기기가 고른 화분("내 기기"에서 고름, 비우면 가장 낮은 채널)의 일기 중 기분별 문장이 있는 최신 것을 보여 줍니다. `python manage.py make_device_diary --device <기기 ID> [--force] [--dry-run]`으로 그 화분 일기를 바로 만들 수 있습니다.
 
-식물과 대화로 쓴 일기는 다이어리·식물과 대화 창의 "오늘 대화로 일기 쓰기" 버튼(사용자 하루 3번)으로 만들고, 21시(서울) 이후에는 scheduler가 그날 정상 대화가 있고 대화 일기가 없는 화분마다 자동으로 하나씩 만듭니다(`python manage.py make_talk_diary --due [--dry-run]`). 자동은 사용자 버튼 횟수를 쓰지 않고 전체 하루 한도(50)에는 함께 들어가며, 한 번에 10개 화분·화분마다 하루 2번까지만 시도합니다. 이미 있는 대화 일기는 덮어쓰지 않고, 사용량 한도·키 오류가 나면 그날은 멈춥니다.
+"내 다이어리"에는 사람이 직접 쓴 글만 보입니다. 예전 대화 일기와 기기 일기는 companion 0003 마이그레이션에서 '식물이 쓴 일기'로 복사했고(원래 행은 남김), 옛 명령 이름 `make_device_diary --due`·`make_talk_diary --due`는 한 배포 동안 `make_plant_diary --due`와 같은 일을 합니다.
 
 ## 배포 (AWS EC2, Docker)
 
-Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 8)과 10분마다 `check_sensors`·`make_device_diary --due`·`make_talk_diary --due`·`purge_pairing_codes`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
+Ubuntu 24.04 EC2 한 대에서 `docker compose`로 실행합니다. 웹(`web`, gunicorn `config.wsgi:application`, 워커 1·스레드 8)과 10분마다 `check_sensors`·`make_plant_diary --due`·`purge_pairing_codes`를 돌리는 `scheduler` 두 컨테이너가 프로젝트 폴더를 `/usr/src/app`에 마운트해 같은 `db.sqlite3`를 씁니다.
 
 - **보안 그룹**: SSH(22)는 내 IP만, 웹(HTTP 80)은 전체(0.0.0.0/0) 허용.
 - **서버용 `.env`**(값에 따옴표를 쓰지 않음 — docker는 따옴표까지 값으로 읽음): `DJANGO_DEBUG=0`, 새 `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=서버IP`, `PUBLIC_BASE_URL=http://서버IP`, `WEB_PORT=80`, `UID=1000`, `GID=1000`(서버에서 `id -u`, `id -g`). 

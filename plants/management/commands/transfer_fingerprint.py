@@ -20,7 +20,7 @@ from django.db.models import F, Q
 from accounts.models import Profile
 from advisor.models import ChatMessage, ChatUsage, TalkMessage, TalkUsage
 from alerts.models import AlertLog
-from companion.models import DeviceDiary, DeviceVisit, DiaryRun
+from companion.models import DeviceDiary, DeviceVisit, DiaryRun, PlantDiary
 from diary.models import DiaryEntry
 from plants.models import (
     ChannelPeriod, DeviceChannel, DeviceReading, Plant, PlantPhoto, SensorDevice, SensorReading, SoilCalibration, Task, TodoCheck,
@@ -78,6 +78,7 @@ def plant_tables(plant):
         "상담 대화": fingerprint(ChatMessage.objects.filter(plant=plant), fields_of(ChatMessage, ["owner_id"])),
         "식물과 대화": fingerprint(TalkMessage.objects.filter(plant=plant), fields_of(TalkMessage, ["owner_id"])),
         "LCD 일기": fingerprint(DeviceDiary.objects.filter(plant=plant), fields_of(DeviceDiary)),
+        "식물이 쓴 일기": fingerprint(PlantDiary.objects.filter(plant=plant), fields_of(PlantDiary)),
     }
 
 

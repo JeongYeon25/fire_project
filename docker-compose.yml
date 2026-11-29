@@ -22,7 +22,7 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     volumes:
       - .:/usr/src/app
-    command: ["sh", "-c", "while true; do python manage.py check_sensors; python manage.py make_device_diary --due; python manage.py make_talk_diary --due; python manage.py purge_pairing_codes; sleep 600; done"]
+    command: ["sh", "-c", "while true; do python manage.py check_sensors; python manage.py make_plant_diary --due; python manage.py purge_pairing_codes; sleep 600; done"]
     depends_on:
       - web
     restart: unless-stopped

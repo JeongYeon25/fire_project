@@ -669,6 +669,9 @@ input[type="datetime-local"].input { min-height: 40px; }
 .tag--slot { background: var(--paper); }
 .tag--done { background: var(--soft-green); }
 .tag--open { background: var(--soft-pink); }
+/* 식물이 쓴 일기: 무엇을 보고 썼는지 */
+.tag--sensor { background: var(--soft-sky); }
+.tag--talk { background: var(--soft-pink); }
 .alert-item--resolved .bubble { color: var(--text2); }
 .bubble__meta { flex-wrap: wrap; }
 
@@ -796,12 +799,9 @@ input[type="datetime-local"].input { min-height: 40px; }
   .danger-zone > summary, .danger-text { color: #ff9db0; }
 }
 
-/* ── 식물이 쓴 일기(LCD 화면용, 읽기 전용) ── */
+/* ── 식물이 쓴 일기(화분 기준, 다이어리·기기 화면) ── */
 .diary-entry--plant { background: var(--soft-lavender, #e8defc); }
-.diary-entry--talk { background: var(--soft-pink); }
-/* 다이어리 쓰기 창 아래 "오늘 대화로 일기 쓰기", 식물과 대화 창의 같은 버튼 */
-.talk-diary { margin-top: 16px; padding-top: 12px; border-top: 2px dashed var(--dash); }
-.talk-diary__title { font-size: 15px; margin: 0 0 4px; }
+/* 식물과 대화 창 도구 줄의 "식물 일기 쓰기" */
 .chat-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .talk-diary-form { display: inline; }
 /* 식물 상담소 사진 붙이기 */
