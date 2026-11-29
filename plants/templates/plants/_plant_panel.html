@@ -55,6 +55,7 @@
           </div>
         </div>
         <p class="gauge-note">초록 상자 = 적정 구간 · {{ g.note }}</p>
+        {% if g.judge_note %}<p class="gauge-note" data-judge-note>{{ g.judge_note }}</p>{% endif %}
       </div>
       {% endfor %}
 

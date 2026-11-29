@@ -11,6 +11,7 @@
 import json
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from alerts.models import AlertLog
@@ -121,6 +122,8 @@ def build_context(plant, now=None):
             "water": crop.water,
             "sun": crop.sun,
             "water_threshold": crop.water_threshold,
+            "water_release": crop.water_threshold + settings.WATER_RELEASE_MARGIN,
+            "water_minutes": settings.WATER_MEDIAN_MINUTES,
             "moisture": (crop.moisture_min, crop.moisture_max),
             "light_threshold_lux": crop.light_threshold * 1000,
             "temp": (crop.temp_min, crop.temp_max),
@@ -167,7 +170,8 @@ def render_context(ctx):
 
     lines.append(
         "[작물 기준] "
-        f"흙 촉촉함 {_num(c['water_threshold'], '%')} 미만이면 물 부족 / "
+        f"흙 촉촉함(최근 {c['water_minutes']}분 중앙값) {_num(c['water_threshold'], '%')} 미만이면 물 부족, "
+        f"한번 부족하면 {_num(c['water_release'], '%')} 이상이 돼야 해제 / "
         f"적정 흙 촉촉함 {c['moisture'][0]:g}~{c['moisture'][1]:g}% / "
         f"최근 24시간 가장 강한 햇빛 {_num(c['light_threshold_lux'], ' lux')} 미만이면 빛 부족 / "
         f"적정 온도 {c['temp'][0]:g}~{c['temp'][1]:g}°C / 적정 공기 촉촉함 {c['humidity'][0]:g}~{c['humidity'][1]:g}% / "

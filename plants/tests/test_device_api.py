@@ -202,7 +202,8 @@ class DeviceApiTests(TestCase):
 
     # 알림
     def test_alert_only_for_recent_latest_row(self):
-        self.send([row(self.minutes_ago(30), soil=WET), row(self.minutes_ago(3), soil=DRY)])
+        # 젖은 값은 판정 창(최근 30분) 밖, 마른 값이 최신 → 화분 4개 모두 물 부족
+        self.send([row(self.minutes_ago(45), soil=WET), row(self.minutes_ago(3), soil=DRY)])
         self.assertEqual(AlertLog.objects.filter(kind="water").count(), 4)
 
     def test_no_alert_for_rows_older_than_one_hour(self):

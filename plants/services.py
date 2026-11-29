@@ -1,13 +1,16 @@
 """화분 상태 판정.
 
-물 부족 = 최신 토양수분 < 작물의 물주기 기준
+물 부족 = 최근 30분 토양수분 중앙값 < 작물의 물주기 기준. 한번 부족하면 중앙값이 기준 + 5 이상이 돼야 해제(그 사이는 직전 상태 유지).
+  (water_judgment 한 곳. 상태·HP·자동 할 일·LCD·알림이 모두 이 판정을 쓴다. 창·여유는 settings WATER_MEDIAN_MINUTES·WATER_RELEASE_MARGIN)
 빛 부족 = 최근 24시간 최고 조도 < 작물의 조도 기준
   (조도 값이 없으면 — 기기 조도를 아직 확인하기 전 — 물만 판정하고 빛은 판정하지 않는다)
 판정 기준값은 Crop(fixture)에 있고, 수업 실험 후 보정 필요.
 """
 
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import timedelta
+from statistics import median
 
 from django.conf import settings
 from django.db.models import Max, Q
@@ -61,6 +64,57 @@ SOFT_COLORS = {OK: "green", THIRSTY: "yellow", DARK: "lavender", SICK: "pink", N
 
 MAX_HP = 5
 LIGHT_WINDOW = timedelta(hours=24)
+# 물 부족 해제 여유 구간(기준~기준+여유)에서 직전 상태를 찾을 때 거슬러 보는 길이.
+# 이 안에 결정적인 값(기준 미만 / 기준+여유 이상)이 없으면 정상으로 본다.
+WATER_LOOKBACK = timedelta(hours=24)
+
+
+@dataclass(frozen=True)
+class WaterJudgment:
+    low: bool
+    median: float | None  # 판정 시각까지 최근 창(30분)의 중앙값
+
+
+def judge_water(points, threshold, release, window, lookback=WATER_LOOKBACK):
+    """순수 함수. points = 시각 오름차순 [(시각, 수분%)], 마지막 점이 판정 시각.
+    점마다 '그 시각까지 window 안 값들의 중앙값'을 구해, 마지막 점부터 거꾸로 보며
+    처음 만나는 결정적인 중앙값(< threshold → 부족, >= release → 정상)으로 정한다. 없으면 정상."""
+    if not points:
+        return WaterJudgment(low=False, median=None)
+    times = [t for t, _ in points]
+    values = [v for _, v in points]
+    anchor = times[-1]
+    current = None
+    for i in range(len(points) - 1, -1, -1):
+        if anchor - times[i] > lookback:
+            break
+        lo = bisect_right(times, times[i] - window)
+        m = median(values[lo:i + 1])
+        if current is None:
+            current = m
+        if m < threshold:
+            return WaterJudgment(low=True, median=current)
+        if m >= release:
+            return WaterJudgment(low=False, median=current)
+    return WaterJudgment(low=False, median=current)
+
+
+def water_judgment(plant, at):
+    """at 시각(보통 최신 값의 시각)까지의 값으로 물 부족을 판정한다. 알림(check_water)과 상태(plant_status)가 함께 쓴다.
+    대부분은 최근 창 하나로 끝나고, 해제 여유 구간일 때만 최대 24시간을 더 읽는다."""
+    threshold = plant.crop.water_threshold
+    release = threshold + settings.WATER_RELEASE_MARGIN
+    window = timedelta(minutes=settings.WATER_MEDIAN_MINUTES)
+    readings = plant.readings.filter(measured_at__lte=at)
+    points = list(readings.filter(measured_at__gt=at - window).order_by("measured_at").values_list("measured_at", "moisture"))
+    if not points:
+        return WaterJudgment(low=False, median=None)
+    m = median(v for _, v in points)
+    if m < threshold or m >= release:
+        return WaterJudgment(low=m < threshold, median=m)
+    since = at - WATER_LOOKBACK - window
+    points = list(readings.filter(measured_at__gt=since).order_by("measured_at").values_list("measured_at", "moisture"))
+    return judge_water(points, threshold, release, window)
 
 
 RELEASED_MESSAGE = "센서 채널 연결이 풀려 있어요"
@@ -145,13 +199,15 @@ class PlantStatus:
         return self.state in WAITING
 
 
-def evaluate(crop, moisture, max_light_24h):
+def evaluate(crop, moisture, max_light_24h, water_low=None):
     """측정값으로 상태를 판정한다. 토양수분이 없으면 nodata(연결 끊김은 plant_status가 구분).
-    조도만 없으면(기기 조도 확인 전) 물만 판정한다."""
+    조도만 없으면(기기 조도 확인 전) 물만 판정한다.
+    water_low를 넘기면(plant_status — 30분 중앙값 + 해제 여유) 그 판정을 쓰고, 없으면 moisture < 기준."""
     if moisture is None:
         return PlantStatus(state=NODATA, moisture=moisture, max_light_24h=max_light_24h, tips=list(TIPS[NODATA]))
 
-    water_low = moisture < crop.water_threshold
+    if water_low is None:
+        water_low = moisture < crop.water_threshold
     light_judged = max_light_24h is not None
     light_low = light_judged and max_light_24h < crop.light_threshold
     if water_low and light_low:
@@ -192,7 +248,8 @@ def plant_status(plant, now=None):
         override = "" if hours == 24 else f"{hours}시간 넘게 센서 값이 오지 않았어요"
         return PlantStatus(state=OFFLINE, moisture=latest.moisture, tips=list(TIPS[OFFLINE]), message_override=override)
     max_light = readings.filter(measured_at__gt=now - LIGHT_WINDOW).aggregate(m=Max("light"))["m"]
-    return evaluate(plant.crop, latest.moisture, max_light)
+    water = water_judgment(plant, latest.measured_at)  # 알림(check_water)과 같은 판정. moisture는 중앙값(게이지 "지금"은 최신 값)
+    return evaluate(plant.crop, water.median, max_light, water_low=water.low)
 
 
 def latest_reading(plant, now=None):

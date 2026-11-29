@@ -3,6 +3,8 @@
 조도는 DB·판정·작물 기준값 모두 klux로 두고, 화면에만 lux(× 1000)로 보여 준다.
 """
 
+from django.conf import settings
+
 METRICS = {
     "moisture": {"label": "흙 촉촉함", "unit": "%", "icon": "drop", "digits": 0, "factor": 1},
     "light": {"label": "햇빛", "unit": "lux", "icon": "star", "digits": 0, "factor": 1000},
@@ -61,6 +63,14 @@ def gauges(crop, latest, status):
                 "zone_left": round(_pct(lo, scale), 1),
                 "zone_width": round(_pct(hi, scale) - _pct(lo, scale), 1),
                 "in_zone": value is not None and lo <= value <= hi,
+                # 숫자는 "지금"(최신 값)이지만 물 부족 판정은 최근 30분 중앙값 + 해제 여유(plants.services.water_judgment)
+                "judge_note": water_judge_note(crop) if key == "moisture" else "",
             }
         )
     return result
+
+
+def water_judge_note(crop):
+    minutes = settings.WATER_MEDIAN_MINUTES
+    release = crop.water_threshold + settings.WATER_RELEASE_MARGIN
+    return f"판정은 최근 {minutes}분 기준이에요 · 물이 부족해지면 {release:g}% 이상이 돼야 풀려요"

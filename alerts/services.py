@@ -1,6 +1,7 @@
 """알림 자동 생성.
 
-- 물 부족: 측정값을 받을 때마다 토양수분 < 작물의 물주기 기준이면
+- 물 부족: 측정값을 받을 때마다 plants.services.water_judgment(최근 30분 중앙값 < 기준, 해제는 기준+5 이상)로.
+  화면 상태(plant_status)와 같은 판정이라 상태·자동 할 일·LCD와 어긋나지 않는다. 문장의 촉촉함 숫자는 중앙값.
 - 빛 부족: 18시 이후 첫 측정값을 받을 때, 그날 09~18시 최고 조도 < 작물의 조도 기준이면 (하루 1번 판정)
 - 센서 연결 점검: 마지막 측정이 기준 시간보다 오래됐으면 (수신 API에서 같은 주인의 다른 화분 + check_sensors 명령)
   기준은 plants.services.stale_after: 직접 보내는 화분 24시간, 기기 채널에 연결된 화분 1시간(settings)
@@ -9,10 +10,14 @@
   채널을 바꾸거나 기기를 보관하면 release_unlinked_sensor_alerts로 바로 정리한다. 다시 연결하면 보통 기기 화분 기준(1시간)으로 돌아간다.
 
 같은 화분·같은 종류의 미해결 알림이 있으면 새로 만들지 않고, 정상으로 돌아오면 해결 시각을 기록한다.
-화분 주인이 그 종류의 알림을 꺼 두었으면 만들지 않는다.
+해결된 지 ALERT_REOPEN_HOURS(6시간) 안에 다시 생기면 새로 만들지 않고 그 알림을 다시 연다(새 알림이 아니라서 메일도 다시 안 감).
+화분 주인이 그 종류의 알림을 꺼 두었으면 만들지 않는다(다시 열지도 않는다).
 메일 발송은 alerts/emails.py: 부르는 쪽(센서 수신 API, check_sensors)이 저장을 마친 뒤 새로 만든 AlertLog를 넘긴다.
 """
 
+from datetime import timedelta
+
+from django.conf import settings
 from django.db.models import Max
 from django.utils import timezone
 
@@ -52,11 +57,27 @@ def open_alert(plant, kind):
     return AlertLog.objects.filter(plant=plant, kind=kind, resolved_at__isnull=True).first()
 
 
+def reopen_recent(plant, kind, at):
+    """at 기준 ALERT_REOPEN_HOURS 안에 해결된 같은 종류 알림이 있으면 다시 열고 True."""
+    recent = (
+        AlertLog.objects.filter(plant=plant, kind=kind, resolved_at__gte=at - timedelta(hours=settings.ALERT_REOPEN_HOURS))
+        .order_by("-resolved_at", "-pk")
+        .first()
+    )
+    if recent is None:
+        return False
+    AlertLog.objects.filter(pk=recent.pk).update(resolved_at=None)
+    return True
+
+
 def raise_alert(plant, kind, message, at):
-    """미해결 알림이 없고 주인이 그 알림을 켜 두었을 때만 만든다. 만들었으면 AlertLog, 아니면 None."""
+    """미해결 알림이 없고 주인이 그 알림을 켜 두었을 때만 만든다. 만들었으면 AlertLog, 아니면 None.
+    최근(6시간 안)에 해결된 같은 알림이 있으면 그것을 다시 열고 None(메일 다시 안 보냄)."""
     if open_alert(plant, kind) is not None:
         return None
     if not owner_wants(plant.owner_id, kind):
+        return None
+    if reopen_recent(plant, kind, at):
         return None
     return AlertLog.objects.create(plant=plant, kind=kind, message=message, sent_at=at, is_demo=plant.is_demo)
 
@@ -67,9 +88,12 @@ def resolve(plant, kind, at):
 
 
 def check_water(plant, reading):
-    threshold = plant.crop.water_threshold
-    if reading.moisture < threshold:
-        return raise_alert(plant, "water", water_message(threshold, reading.moisture), reading.measured_at)
+    """화면 상태와 같은 판정(water_judgment: 30분 중앙값 + 해제 여유)으로 알림을 만들거나 해결한다."""
+    from plants.services import water_judgment
+
+    judged = water_judgment(plant, reading.measured_at)
+    if judged.low:
+        return raise_alert(plant, "water", water_message(plant.crop.water_threshold, judged.median), reading.measured_at)
     resolve(plant, "water", reading.measured_at)
     return None
 

@@ -1,8 +1,9 @@
 import json
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import Profile
@@ -303,12 +304,15 @@ class DemoScreensTests(TestCase):
         plant.refresh_from_db()
         self.assertEqual(plant.name, "토토")
 
+    @override_settings(WATER_RELEASE_MARGIN=0)  # 해제 여유를 빼고 작물 기준만 비교(여유 구간 동작은 test_water_judgment)
     def test_changing_crop_changes_judgement(self):
         """토양수분 25%: 토마토(기준 30%)면 목마름, 해바라기(기준 25%)로 바꾸면 건강."""
         from plants.services import plant_status
 
         plant = self.my_plants.get(slot="A")
-        SensorReading.objects.create(plant=plant, measured_at=timezone.now(), moisture=25, light=20, temp=22, humidity=55)
+        now = timezone.now()
+        for minutes in (2, 1, 0):  # 30분 중앙값이 25가 되게(데모의 1시간 간격 값이 창 안에 하나 있을 수 있다)
+            SensorReading.objects.create(plant=plant, measured_at=now - timedelta(minutes=minutes), moisture=25, light=20, temp=22, humidity=55)
         self.assertEqual(plant_status(plant).state, "thirsty")
         res = self.client.post(f"/plants/{plant.pk}/edit/", {"crop": Crop.objects.get(slug="sunflower").pk, "name": "토토"}, follow=True)
         self.assertContains(res, "토토의 작물을 해바라기로 바꿨어요.")

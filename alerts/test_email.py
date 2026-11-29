@@ -147,6 +147,7 @@ class ExistingAccountTests(TestCase):
         self.assertNotContains(page, "챗봇")
 
 
+@override_settings(EMAIL_HOST="smtp.example.com")  # 메일 서버 설정이 있는 경우(테스트 백엔드는 locmem)
 class TestEmailTests(TestCase):
     fixtures = ["crops"]
 
@@ -166,6 +167,14 @@ class TestEmailTests(TestCase):
         self.assertEqual(sent.to, [ADDRESS])
         self.assertEqual(sent.subject, "[심어스] 테스트 메일이에요")
         self.assertTrue(sent.from_email.startswith("심어스 <"))
+
+    @override_settings(EMAIL_HOST="")
+    def test_not_configured_says_so_without_success(self):
+        res = self.client.post("/alerts/test-email/", follow=True)
+        self.assertContains(res, "메일 발송이 아직 설정되지 않았어요")
+        self.assertNotContains(res, "테스트 메일을 보냈어요")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertIsNone(emails.test_email_block_reason(self.user))  # 횟수에도 세지 않음
 
     def test_button_only_with_email(self):
         self.assertContains(self.client.get("/alerts/"), "테스트 메일 보내기")
@@ -249,9 +258,15 @@ class AlertEmailTests(TestCase):
         self.post(moisture=12)
         self.post(moisture=10)
         self.assertEqual(len(mail.outbox), 1)
-        self.post(moisture=60)  # 해결
-        self.post(moisture=11)  # 다시 부족
-        self.assertEqual(len(mail.outbox), 2)
+        self.post(moisture=60)
+        self.post(moisture=60)  # 30분 중앙값이 해제 기준을 넘어 해결
+        self.assertIsNotNone(AlertLog.objects.get(kind="water").resolved_at)
+        self.post(moisture=11)
+        self.post(moisture=11)
+        self.post(moisture=11)  # 다시 부족 → 6시간 안이라 같은 알림을 다시 열고 메일은 다시 안 보냄
+        self.assertEqual(AlertLog.objects.filter(kind="water").count(), 1)
+        self.assertIsNone(AlertLog.objects.get(kind="water").resolved_at)
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_setting_off_no_mail(self):
         UserSetting.objects.filter(user=self.user).update(notify_water=False)

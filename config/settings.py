@@ -32,6 +32,14 @@ def env_int(name, default):
         raise RuntimeError(f".env의 {name}는 숫자여야 해요.") from None
 
 
+def env_float(name, default):
+    value = (os.environ.get(name) or "").strip()
+    try:
+        return float(value) if value else default
+    except ValueError:
+        raise RuntimeError(f".env의 {name}는 숫자여야 해요.") from None
+
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     raise RuntimeError(".env에 DJANGO_SECRET_KEY를 설정하세요. (.env.example 참고)")
@@ -195,6 +203,13 @@ DEVICE_MAX_ROWS = 200
 # '센서 연결 끊김' 기준: 마지막 유효 측정값이 이보다 오래되면 판정하지 않고 센서 점검 알림을 만든다.
 SENSOR_STALE_AFTER_HOURS = 24  # 화분별 키로 직접 보내는 화분
 DEVICE_STALE_AFTER_HOURS = 1  # 기기 채널에 연결된 화분 (1분 간격)
+
+# 물 부족 판정(plants.services.water_judgment — 상태·HP·자동 할 일·LCD·알림이 모두 같은 판정)
+# 최근 WATER_MEDIAN_MINUTES분 토양수분 중앙값이 작물 기준 미만이면 물 부족, 한번 부족하면 기준 + WATER_RELEASE_MARGIN 이상이 돼야 해제.
+WATER_MEDIAN_MINUTES = env_int("WATER_MEDIAN_MINUTES", 30)
+WATER_RELEASE_MARGIN = env_float("WATER_RELEASE_MARGIN", 5.0)  # 퍼센트포인트
+# 같은 화분·같은 종류 알림이 해결된 지 이 시간 안에 다시 생기면 새로 만들지 않고 그 알림을 다시 연다(메일 다시 안 보냄).
+ALERT_REOPEN_HOURS = env_float("ALERT_REOPEN_HOURS", 6.0)
 
 
 # 식물 상담(AI에게 물어보기, advisor 앱). 회사·키·모델이 모두 있어야 켜진다(없으면 "AI 상담은 준비 중이에요").

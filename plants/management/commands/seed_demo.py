@@ -21,6 +21,7 @@ from alerts.models import AlertLog, UserSetting
 from alerts.services import process_reading
 from diary.models import DiaryEntry
 from plants.models import Crop, Plant, SensorReading
+from plants.services import water_judgment
 
 DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo1234!"
@@ -149,7 +150,7 @@ class Command(BaseCommand):
             problems = []  # (이름, 문제)
             for plant in plants.values():
                 r = next(x for x in reversed(readings) if x.plant is plant and x.measured_at <= t)
-                if r.moisture < tomato.water_threshold:
+                if water_judgment(plant, r.measured_at).low:  # 화면·알림과 같은 판정
                     problems.append((plant.name, "물 부족"))
             for slot in ("C", "D"):
                 if t >= change_at + timedelta(days=1):

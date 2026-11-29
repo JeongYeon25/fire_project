@@ -8,6 +8,7 @@
 
 from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from advisor.context import quote, summarize
@@ -76,6 +77,8 @@ def build_day_context(device, plant, now=None):
         },
         "crop": {
             "water_threshold": crop.water_threshold,
+            "water_release": crop.water_threshold + settings.WATER_RELEASE_MARGIN,
+            "water_minutes": settings.WATER_MEDIAN_MINUTES,
             "moisture": (crop.moisture_min, crop.moisture_max),
             "light_threshold_lux": round(crop.light_threshold * 1000),
             "temp": (crop.temp_min, crop.temp_max),
@@ -122,7 +125,8 @@ def render_day_context(ctx):
         f"날짜: {now:%Y-%m-%d} (지금 {now:%H:%M})",
         "[식물]",
         f"이름: {p['name'] or '없음'} / 설명: {p['description']} / 작물: {p['crop']} / 키운 지 {p['day_number']}일째",
-        f"기준: 흙 촉촉함 {c['water_threshold']:g}% 아래면 물 부족(적정 {c['moisture'][0]:g}~{c['moisture'][1]:g}%), "
+        f"기준: 흙 촉촉함(최근 {c['water_minutes']}분 중앙값) {c['water_threshold']:g}% 아래면 물 부족, "
+        f"한번 부족하면 {c['water_release']:g}% 이상이 돼야 해제(적정 {c['moisture'][0]:g}~{c['moisture'][1]:g}%), "
         f"적정 온도 {c['temp'][0]:g}~{c['temp'][1]:g}°C, 햇빛 기준 {c['light_threshold_lux']:,} lux",
         "[오늘 센서 요약(0시부터 지금까지)]",
     ]

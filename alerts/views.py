@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -79,6 +80,10 @@ def test_email(request):
     """주소 오타 확인용 테스트 메일. 1분에 한 번, 하루 5통."""
     if not request.user.email:
         messages.error(request, "알림 받을 이메일을 먼저 저장해 주세요.")
+        return redirect("alerts:settings")
+    if not settings.EMAIL_HOST:
+        # 메일 서버 설정이 없으면 터미널 출력(console)만 되므로 보냈다고 하지 않는다. 횟수에도 세지 않는다.
+        messages.error(request, "메일 발송이 아직 설정되지 않았어요.")
         return redirect("alerts:settings")
     reason = test_email_block_reason(request.user)
     if reason:
