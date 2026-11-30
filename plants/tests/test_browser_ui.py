@@ -205,11 +205,11 @@ setTimeout(function () {
 
 APP_PAGES = ["/home/", "/plants/", "/graph/", "/photos/", "/diary/", "/alerts/", "/devices/"]
 PC_ITEMS = ["홈", "내 식물", "그래프", "사진첩", "다이어리", "내 기기", "알림·설정", "로그아웃"]
-LCD_ITEMS = ["홈", "내 식물", "그래프", "사진첩", "다이어리", "내 기기", "알림", "로그아웃"]
+LCD_ITEMS = ["홈", "내 식물", "그래프", "사진첩", "다이어리", "내 기기", "알림"]  # 로그아웃은 LCD 메뉴에 없음
 
 
 class SidebarBrowserTests(ChatTestCase):
-    """사이드 메뉴의 모든 항목(내 기기·로그아웃 포함)이 페이지마다 같고, 스크롤 없이 화면 안에 보인다."""
+    """사이드 메뉴의 모든 항목(내 기기 포함, PC는 로그아웃도)이 페이지마다 같고, 스크롤 없이 화면 안에 보인다."""
 
     def setUp(self):
         if BROWSER is None:

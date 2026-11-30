@@ -14,6 +14,7 @@ from plants.models import PLANT_NAME_MAX, Crop, Plant
 from plants.text import josa
 
 from .forms import CropChoiceForm, LoginForm, SignupForm
+from .lcd import SESSION_KEY as LCD_SESSION_KEY
 from .models import Profile
 
 User = get_user_model()
@@ -166,5 +167,9 @@ def intro_done(request):
 
 @require_POST
 def logout_view(request):
-    logout(request)
+    # LCD 모드(?lcd=1, 세션에 기억)는 로그아웃해도 그대로 둔다. ?lcd=0으로 끈 브라우저는 꺼진 채로.
+    keep_lcd = request.session.get(LCD_SESSION_KEY) is True
+    logout(request)  # 세션을 통째로 비운다
+    if keep_lcd:
+        request.session[LCD_SESSION_KEY] = True
     return redirect("accounts:onboarding")

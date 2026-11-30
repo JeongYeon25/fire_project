@@ -25,7 +25,7 @@
 .is-lcd .side__logo,
 .is-lcd .side__me { display: none; }
 
-/* 항목 8개(내 기기·로그아웃 포함)를 위에서부터 촘촘히. 높이에 맞춰 벌리지 않고, 넘치면 메뉴 안에서 스크롤(.side overflow-y) */
+/* 항목 7개(내 기기 포함, 로그아웃은 없음 — 터치 키오스크에서 잘못 눌러 세션이 풀리지 않게)를 위에서부터 촘촘히. 높이에 맞춰 벌리지 않고, 넘치면 메뉴 안에서 스크롤(.side overflow-y) */
 .is-lcd .nav {
   display: flex;
   flex-direction: column;
@@ -33,8 +33,7 @@
   padding: 4px;
 }
 
-.is-lcd .nav a,
-.is-lcd .nav__logout button {
+.is-lcd .nav a {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -54,8 +53,6 @@
   cursor: pointer;
 }
 
-.is-lcd .nav__logout { display: block; margin: 0; }
-.is-lcd .nav__logout button:hover { background: var(--paper); border-color: var(--dash); }
 .is-lcd .nav a[aria-current="page"] { box-shadow: 0 2px 0 var(--line); }
 .is-lcd .nav__long { display: none; }
 .is-lcd .nav__short { display: inline; }

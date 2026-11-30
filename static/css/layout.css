@@ -76,7 +76,6 @@
 
 .nav .pixel-icon { flex: none; }
 .nav__short { display: none; }
-.nav__logout { display: none; }  /* LCD 세로 메뉴에서만(lcd.css) */
 
 .side__me {
   margin: auto 12px 14px;
